@@ -99,6 +99,38 @@ jobs:
           print("license: wheel and sdist both carry LICENSE")
           PY
 
+  dotnet:
+    name: .NET ${{ matrix.dotnet }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        # global.json declares 8.0.100 as the floor, so the floor is built and
+        # tested; 8.0.x covers the newest feature band a consumer restores with.
+        dotnet: ["8.0.100", "8.0.x"]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: ${{ matrix.dotnet }}
+      - name: Build
+        working-directory: clients/dotnet
+        run: dotnet build -c Release
+      - name: Fetch the pinned native release
+        run: echo "FLASHBROWSE_TEST_BINARY=$(python3 scripts/fetch_native.py)" >> "$GITHUB_ENV"
+      - name: Test
+        working-directory: clients/dotnet
+        env:
+          FLASHBROWSE_INTEGRATION_DOWNLOAD: "1"
+        run: dotnet test -c Release
+      - name: Pack
+        working-directory: clients/dotnet
+        run: dotnet pack -c Release -o nupkgs
+      - name: The packages carry their README, LICENSE, and XML documentation
+        working-directory: clients/dotnet
+        run: python3 ../../scripts/check_nupkg.py nupkgs
+
   workflows:
     name: Workflow lint
     runs-on: ubuntu-latest
