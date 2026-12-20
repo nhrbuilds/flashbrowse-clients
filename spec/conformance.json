@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "repository": "flashbrowse-clients",
-  "purpose": "The behaviour every language client of this repository must show. Each case is written so it can be implemented from this text alone, in any language.",
+  "purpose": "The behaviour every flashbrowse client must show. Each case is written so it can be implemented from this text alone, in any language.",
   "native_pin": "pins/native.json",
   "surfaces": {
     "binary": "finding, verifying, and installing the native executable",

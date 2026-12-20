@@ -23,8 +23,8 @@ foreach (var tool in await mcp.ListToolsAsync())
 ```
 
 The package lives in the [flashbrowse-clients](https://github.com/nhrbuilds/flashbrowse-clients)
-repository, beside the Python, Go, .NET, and PHP clients that implement the same
-contract.
+repository, beside the Python client, which implements the same contract. The Go, PHP and
+npm clients live in their own repositories.
 
 ## The three projects
 
@@ -251,6 +251,22 @@ which is what CI sets.
 
 `FLASHBROWSE_REQUIRE_TEST_DEPS=1` turns a missing binary or a skipped download
 case into a failure, which is what CI sets.
+
+## Clients for other languages
+
+flashbrowse has a client for each of these ecosystems. They share one contract,
+`spec/conformance.json`, and one pin scheme, and each is a package of its own.
+
+| Language | Install | Repository |
+| --- | --- | --- |
+| JavaScript and TypeScript | `npm install @nhrbuilds/flashbrowse` | [nhrbuilds/flashbrowse-js](https://github.com/nhrbuilds/flashbrowse-js) |
+| Go | `go get github.com/nhrbuilds/flashbrowse-go` | [nhrbuilds/flashbrowse-go](https://github.com/nhrbuilds/flashbrowse-go) |
+| Python | `pip install flashbrowse-py` | [nhrbuilds/flashbrowse-clients](https://github.com/nhrbuilds/flashbrowse-clients) |
+| .NET | `dotnet add package Flashbrowse` | [nhrbuilds/flashbrowse-clients](https://github.com/nhrbuilds/flashbrowse-clients) (this repository) |
+| PHP | `composer require nhrbuilds/flashbrowse` | [nhrbuilds/flashbrowse-php](https://github.com/nhrbuilds/flashbrowse-php) |
+
+The native project is [nhrbuilds/flashbrowse](https://github.com/nhrbuilds/flashbrowse):
+the Rust browser controller and MCP server every client here drives.
 
 ## License
 

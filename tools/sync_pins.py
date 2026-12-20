@@ -45,13 +45,12 @@ ASSETS: Tuple[Tuple[str, str, str, str], ...] = (
     ("flashbrowse-windows-x86_64.zip", "windows", "x86_64", "flashbrowse.exe"),
 )
 
-# Client copies of the pin. A new client adds its destination here, and the
-# file becomes the single source of truth for every language at once.
+# Client copies of the pin for the clients that live here. The standalone
+# clients keep their own pin and their own copy of this tool; this repository
+# writes the copies it owns and no others.
 CLIENT_PIN_TARGETS: Tuple[Path, ...] = (
     REPO_ROOT / "clients" / "python" / "src" / "flashbrowse" / "_pins" / "native.json",
-    REPO_ROOT / "clients" / "go" / "internal" / "pins" / "native.json",
     REPO_ROOT / "clients" / "dotnet" / "src" / "Flashbrowse" / "Pins" / "native.json",
-    REPO_ROOT / "clients" / "php" / "src" / "Resources" / "native.json",
 )
 
 
@@ -290,10 +289,10 @@ def serialise(pin: dict) -> str:
 def client_is_present(target: Path) -> bool:
     """Whether the client this target belongs to exists in this checkout.
 
-    Four clients are developed in separate trees that are merged later, so a
-    target whose client directory is absent is not written and not checked:
-    a gate that fails on a client that is not here would be a gate nobody can
-    satisfy in their own tree.
+    A client's directory can be absent from a partial checkout, so a target
+    whose client directory is absent is not written and not checked: a gate
+    that fails on a client that is not here would be a gate nobody can satisfy
+    in their own tree.
     """
     parts = target.relative_to(REPO_ROOT).parts
     return len(parts) >= 2 and parts[0] == "clients" and (REPO_ROOT / parts[0] / parts[1]).is_dir()

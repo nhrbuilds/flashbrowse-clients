@@ -1,6 +1,6 @@
 # Conformance contract
 
-The behaviour every language client of this repository must show. Each case is written so it can be implemented from this text alone, in any language.
+The behaviour every flashbrowse client must show. Each case is written so it can be implemented from this text alone, in any language.
 
 Cases: 41. The machine-readable form is `spec/conformance.json`; this page is rendered from it by `tools/generate_spec.py`.
 

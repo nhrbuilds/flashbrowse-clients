@@ -14,7 +14,6 @@
 
 # The console scripts are executed through their interpreter and stay
 # executable, so their line endings and mode are fixed.
-clients/php/bin/flashbrowse-php text eol=lf
 scripts/*.mjs text eol=lf
 scripts/*.py text eol=lf
 
@@ -25,10 +24,7 @@ spec/cli-flags.json linguist-generated=true
 spec/tool-surface.json linguist-generated=true
 pins/native.json linguist-generated=true
 clients/python/src/flashbrowse/_pins/native.json linguist-generated=true
-clients/go/internal/pins/native.json linguist-generated=true
 clients/dotnet/src/Flashbrowse/Pins/native.json linguist-generated=true
-clients/php/src/Resources/native.json linguist-generated=true
-clients/php/composer.lock linguist-generated=true
 
 # Binary assets are stored as they are.
 *.gz binary

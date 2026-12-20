@@ -9,6 +9,25 @@ and the versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 The native release every client drives is recorded in `pins/native.json`, and a
 change of that pin is a client change of its own.
 
+## Unreleased
+
+### Changed
+
+- The Go and PHP clients moved to their own repositories,
+  [nhrbuilds/flashbrowse-go](https://github.com/nhrbuilds/flashbrowse-go) and
+  [nhrbuilds/flashbrowse-php](https://github.com/nhrbuilds/flashbrowse-php), at
+  v1.13.0. Each carries its own source, pin, spec files and tools, so a reader
+  of either repository needs nothing from this one. This repository now holds
+  the Python and .NET clients, and it writes and verifies the pin copies it
+  owns.
+
+### Removed
+
+- `clients/go` and `clients/php`, with their sections in this changelog's
+  1.13.0 entry left as the record of that release, and their CI jobs. The Go
+  module is `github.com/nhrbuilds/flashbrowse-go` at the root of its
+  repository, and the Composer package is `nhrbuilds/flashbrowse`.
+
 ## 1.13.0 - 2026-12-20
 
 The first release of all four clients, pinning native flashbrowse v1.13.0.

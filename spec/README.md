@@ -1,7 +1,7 @@
 # The spec
 
 Everything in this directory is a contract between the native release and every
-language client in this repository.
+flashbrowse client, whichever repository it ships from.
 
 | File | Written by | Meaning |
 | --- | --- | --- |
@@ -43,7 +43,7 @@ generator runs.
 
 ## Changing the contract
 
-A conformance case is a promise to four clients, so it changes only when the
+A conformance case is a promise to five clients, so it changes only when the
 behaviour must: adding a case is normal, weakening one is a decision that
 belongs in review. The Python implementation of a case lives in
 `clients/python/tests/test_conformance.py` and is named after its id.
