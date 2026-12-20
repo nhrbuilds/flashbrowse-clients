@@ -1,0 +1,27 @@
+#!/usr/bin/env php
+<?php
+
+declare(strict_types=1);
+
+/**
+ * flashbrowse-php: forwards to the native flashbrowse CLI.
+ *
+ * `flashbrowse-php mcp` is a usable MCP server entry point, and
+ * `flashbrowse-php open example.com` prints what the native command prints.
+ * The exit code is the child's.
+ */
+
+$autoload = null;
+foreach ([__DIR__ . '/../vendor/autoload.php', __DIR__ . '/../../../autoload.php'] as $candidate) {
+    if (is_file($candidate)) {
+        $autoload = $candidate;
+        break;
+    }
+}
+if ($autoload === null) {
+    fwrite(STDERR, "flashbrowse-php: no autoloader found; run composer install in the package directory\n");
+    exit(1);
+}
+require $autoload;
+
+exit(\Nhrbuilds\Flashbrowse\Console::main(array_slice($argv, 1)));
