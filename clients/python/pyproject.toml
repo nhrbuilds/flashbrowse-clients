@@ -1,0 +1,106 @@
+[build-system]
+requires = ["hatchling>=1.27"]
+build-backend = "hatchling.build"
+
+[project]
+name = "flashbrowse-py"
+version = "1.13.0"
+description = "Python client for the flashbrowse browser controller and MCP server"
+readme = "README.md"
+requires-python = ">=3.10"
+license = "Apache-2.0"
+license-files = ["LICENSE"]
+authors = [{ name = "Nowshad Hossain Rahat" }]
+maintainers = [{ name = "Nowshad Hossain Rahat" }]
+keywords = [
+  "browser",
+  "browser-automation",
+  "accessibility-tree",
+  "llm",
+  "agents",
+  "mcp",
+  "model-context-protocol",
+]
+classifiers = [
+  "Development Status :: 4 - Beta",
+  "Environment :: Console",
+  "Intended Audience :: Developers",
+  "Operating System :: POSIX :: Linux",
+  "Operating System :: MacOS",
+  "Operating System :: Microsoft :: Windows",
+  "Programming Language :: Python :: 3",
+  "Programming Language :: Python :: 3 :: Only",
+  "Programming Language :: Python :: 3.10",
+  "Programming Language :: Python :: 3.11",
+  "Programming Language :: Python :: 3.12",
+  "Programming Language :: Python :: 3.13",
+  "Topic :: Internet :: WWW/HTTP :: Browsers",
+  "Topic :: Software Development :: Libraries :: Python Modules",
+  "Typing :: Typed",
+]
+# The MCP SDK is not optional: a client without it cannot reach the MCP
+# server, so the floor is the lowest Python where the SDK resolves (measured:
+# mcp 2.3.0 on 3.10, with the whole suite green and zero skips).
+dependencies = [
+  "mcp>=2.0,<3",
+]
+
+[project.optional-dependencies]
+# The upper bounds exist so a tool that drops Python 3.10 is a deliberate move
+# here rather than a CI surprise on the floor job.
+style = [
+  "mypy>=1.11,<3",
+  "ruff>=0.9,<1",
+  "types-setuptools",
+]
+dev = [
+  "pytest>=8.0,<10",
+]
+
+[project.scripts]
+flashbrowse-py = "flashbrowse.cli:main"
+
+[project.urls]
+Homepage = "https://github.com/nhrbuilds/flashbrowse-clients"
+Repository = "https://github.com/nhrbuilds/flashbrowse-clients"
+Documentation = "https://github.com/nhrbuilds/flashbrowse-clients/blob/main/clients/python/README.md"
+Changelog = "https://github.com/nhrbuilds/flashbrowse-clients/blob/main/CHANGELOG.md"
+Issues = "https://github.com/nhrbuilds/flashbrowse-clients/issues"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/flashbrowse"]
+
+[tool.hatch.build.targets.sdist]
+include = [
+  "/src",
+  "/tests",
+  "/LICENSE",
+  "/README.md",
+  "/pyproject.toml",
+]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-ra --strict-markers --strict-config"
+markers = [
+  "integration: needs the native binary (and usually the network)",
+]
+
+[tool.mypy]
+python_version = "3.10"
+strict = true
+files = ["src/flashbrowse"]
+warn_unreachable = true
+show_error_codes = true
+disallow_any_explicit = false
+
+[tool.ruff]
+line-length = 120
+target-version = "py310"
+src = ["src", "tests"]
+
+[tool.ruff.lint]
+select = ["E", "W", "F", "I", "B"]
+
+[tool.ruff.lint.isort]
+known-first-party = ["flashbrowse", "support", "flagtable"]
