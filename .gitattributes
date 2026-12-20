@@ -1,0 +1,40 @@
+* text=auto eol=lf
+
+# The suites compare rendered trees, JSON payloads and archives byte for byte, so
+# every checkout holds the same line endings on every platform.
+*.cs text eol=lf
+*.go text eol=lf
+*.php text eol=lf
+*.py text eol=lf
+*.json text eol=lf
+*.md text eol=lf
+*.yml text eol=lf
+*.props text eol=lf
+*.csproj text eol=lf
+
+# The console scripts are executed through their interpreter and stay
+# executable, so their line endings and mode are fixed.
+clients/php/bin/flashbrowse-php text eol=lf
+scripts/*.mjs text eol=lf
+scripts/*.py text eol=lf
+
+# Generated surfaces. They are read many times per test run and never edited by
+# hand, so GitHub folds them in review and a language statistic does not count
+# them as hand written source.
+spec/cli-flags.json linguist-generated=true
+spec/tool-surface.json linguist-generated=true
+pins/native.json linguist-generated=true
+clients/python/src/flashbrowse/_pins/native.json linguist-generated=true
+clients/go/internal/pins/native.json linguist-generated=true
+clients/dotnet/src/Flashbrowse/Pins/native.json linguist-generated=true
+clients/php/src/Resources/native.json linguist-generated=true
+clients/php/composer.lock linguist-generated=true
+
+# Binary assets are stored as they are.
+*.gz binary
+*.ico binary
+*.jpg binary
+*.png binary
+*.snupkg binary
+*.webp binary
+*.zip binary

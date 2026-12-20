@@ -1,0 +1,227 @@
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  # A skip is not a green result: every suite fails when the native binary, the
+  # browser, or another declared dependency is missing.
+  FLASHBROWSE_REQUIRE_TEST_DEPS: "1"
+  DOTNET_NOLOGO: "true"
+  DOTNET_CLI_TELEMETRY_OPTOUT: "true"
+
+jobs:
+  checks:
+    name: Repository checks
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "22"
+      - name: No em dash or en dash
+        run: node scripts/check-dashes.mjs
+      - name: Markdown links resolve
+        run: python3 scripts/check-links.py
+      - name: Fetch the pinned native release
+        id: native
+        run: |
+          binary="$(python3 scripts/fetch_native.py)"
+          echo "binary=$binary" >> "$GITHUB_OUTPUT"
+      - name: The pin has not drifted
+        run: python3 tools/sync_pins.py --check
+      - name: The generated surface matches the pinned binary
+        run: python3 tools/generate_spec.py --check
+        env:
+          FLASHBROWSE_BIN: ${{ steps.native.outputs.binary }}
+
+  python:
+    name: Python ${{ matrix.python }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        python: ["3.10", "3.12", "3.13"]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: ${{ matrix.python }}
+      - name: Install
+        working-directory: clients/python
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -e ".[dev,style]"
+      - name: ruff
+        working-directory: clients/python
+        run: python -m ruff check src tests
+      - name: mypy --strict
+        working-directory: clients/python
+        run: python -m mypy --strict src/flashbrowse
+      - name: Fetch the pinned native release
+        run: echo "FLASHBROWSE_TEST_BINARY=$(python3 scripts/fetch_native.py)" >> "$GITHUB_ENV"
+      - name: pytest
+        working-directory: clients/python
+        run: python -m pytest
+      - name: The artifacts carry the license text
+        if: matrix.python == '3.12'
+        working-directory: clients/python
+        run: |
+          python -m pip install build
+          python -m build --outdir dist
+          python - <<'PY'
+          import pathlib, tarfile, zipfile
+
+          wheel = next(pathlib.Path("dist").glob("*.whl"))
+          sdist = next(pathlib.Path("dist").glob("*.tar.gz"))
+          with zipfile.ZipFile(wheel) as archive:
+              names = archive.namelist()
+              metadata = archive.read(next(n for n in names if n.endswith("METADATA"))).decode()
+          assert any(n.endswith("licenses/LICENSE") for n in names), names
+          assert "License-File: LICENSE" in metadata, metadata
+          with tarfile.open(sdist) as archive:
+              assert any(n.endswith("/LICENSE") for n in archive.getnames())
+          print("license: wheel and sdist both carry LICENSE")
+          PY
+
+  go:
+    name: Go ${{ matrix.go }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        go: ["1.25.x", "1.27.x"]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version: ${{ matrix.go }}
+          cache-dependency-path: clients/go/go.sum
+      - name: gofmt
+        working-directory: clients/go
+        run: |
+          unformatted="$(gofmt -l .)"
+          if [ -n "$unformatted" ]; then
+            echo "$unformatted"
+            exit 1
+          fi
+      - name: go build
+        working-directory: clients/go
+        run: go build ./...
+      - name: go vet
+        working-directory: clients/go
+        run: go vet ./...
+      # The analyzers are installed or fetched as binaries, and the current
+      # staticcheck module requires Go 1.26 to build. They therefore run on the
+      # newest toolchain in the matrix, which is where a lint finding has to be
+      # fixed. The 1.25 job exists to prove the declared floor still builds,
+      # vets and tests, and it must not be given a toolchain it cannot install.
+      - name: staticcheck
+        if: matrix.go == '1.27.x'
+        working-directory: clients/go
+        run: |
+          go install honnef.co/go/tools/cmd/staticcheck@2026.2.2
+          "$(go env GOPATH)/bin/staticcheck" ./...
+      - name: golangci-lint
+        if: matrix.go == '1.27.x'
+        uses: golangci/golangci-lint-action@v10.0.0
+        with:
+          version: v2.16.0
+          working-directory: clients/go
+      - name: Fetch the pinned native release
+        run: echo "FLASHBROWSE_TEST_BINARY=$(python3 scripts/fetch_native.py)" >> "$GITHUB_ENV"
+      - name: go test
+        working-directory: clients/go
+        run: go test ./...
+      - name: go test -race
+        if: matrix.go == '1.27.x'
+        working-directory: clients/go
+        run: go test -race ./...
+
+  dotnet:
+    name: .NET ${{ matrix.dotnet }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        # global.json declares 8.0.100 as the floor, so the floor is built and
+        # tested; 8.0.x covers the newest feature band a consumer restores with.
+        dotnet: ["8.0.100", "8.0.x"]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: ${{ matrix.dotnet }}
+      - name: Build
+        working-directory: clients/dotnet
+        run: dotnet build -c Release
+      - name: Fetch the pinned native release
+        run: echo "FLASHBROWSE_TEST_BINARY=$(python3 scripts/fetch_native.py)" >> "$GITHUB_ENV"
+      - name: Test
+        working-directory: clients/dotnet
+        env:
+          FLASHBROWSE_INTEGRATION_DOWNLOAD: "1"
+        run: dotnet test -c Release
+      - name: Pack
+        working-directory: clients/dotnet
+        run: dotnet pack -c Release -o nupkgs
+      - name: The packages carry their README, LICENSE, and XML documentation
+        working-directory: clients/dotnet
+        run: python3 ../../scripts/check_nupkg.py nupkgs
+
+  php:
+    name: PHP ${{ matrix.php }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        php: ["8.2", "8.3"]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: shivammathur/setup-php@2.41.0
+        with:
+          php-version: ${{ matrix.php }}
+          extensions: json, zlib, curl, posix, pcntl
+          coverage: none
+          tools: composer:v2
+      - name: Install
+        working-directory: clients/php
+        run: composer install --no-interaction --no-progress
+      - name: php-cs-fixer
+        working-directory: clients/php
+        run: vendor/bin/php-cs-fixer fix --dry-run --diff
+      - name: Fetch the pinned native release
+        run: echo "FLASHBROWSE_TEST_BINARY=$(python3 scripts/fetch_native.py)" >> "$GITHUB_ENV"
+      - name: phpunit
+        working-directory: clients/php
+        env:
+          FLASHBROWSE_INTEGRATION_DOWNLOAD: "1"
+          FLASHBROWSE_INTEGRATION_PAGE: "1"
+        run: vendor/bin/phpunit
+
+  workflows:
+    name: Workflow lint
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - name: actionlint
+        run: docker run --rm -v "$PWD:/repo" -w /repo rhysd/actionlint:1.7.12

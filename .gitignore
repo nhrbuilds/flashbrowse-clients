@@ -1,0 +1,41 @@
+# Scratch, caches, and downloaded binaries never enter the tree.
+.DS_Store
+Thumbs.db
+
+# The verified native release scripts/fetch_native.py downloads for the
+# integration cases.
+.native/
+
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.venv/
+venv/
+build/
+dist/
+
+# Go
+*.test
+*.out
+
+# .NET
+TestResults/
+*.snupkg
+
+# PHP
+vendor/
+.phpunit.cache/
+.phpunit.result.cache
+.php-cs-fixer.cache
+composer.phar
+
+# Node
+node_modules/
+
+# Editors
+.idea/
+.vscode/
