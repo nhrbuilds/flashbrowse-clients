@@ -1,0 +1,28 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net8.0</TargetFramework>
+    <AssemblyName>Flashbrowse</AssemblyName>
+    <RootNamespace>Flashbrowse</RootNamespace>
+    <PackageId>Flashbrowse</PackageId>
+    <Version>1.13.0</Version>
+    <Description>Drive the flashbrowse browser controller from .NET: finds, verifies, and installs the native executable, exposes its CLI as typed calls, keeps persistent sessions, and speaks MCP over stdio.</Description>
+    <PackageTags>flashbrowse;browser;browser-automation;accessibility-tree;mcp;model-context-protocol;agent;llm</PackageTags>
+    <PackageReleaseNotes>The first release. The package pins native flashbrowse v1.13.0. See https://github.com/nhrbuilds/flashbrowse-clients/blob/main/CHANGELOG.md</PackageReleaseNotes>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="ModelContextProtocol.Core" Version="2.4.1" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <EmbeddedResource Include="Pins/native.json" LogicalName="Flashbrowse.Pins.native.json" />
+    <None Include="..\..\README.md" Pack="true" PackagePath="\" Visible="false" />
+    <None Include="..\..\..\..\LICENSE" Pack="true" PackagePath="\" Visible="false" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="Flashbrowse.Tests" />
+  </ItemGroup>
+
+</Project>

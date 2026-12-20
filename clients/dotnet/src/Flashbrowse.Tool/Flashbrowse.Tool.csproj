@@ -1,0 +1,27 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net8.0</TargetFramework>
+    <AssemblyName>flashbrowse-dotnet</AssemblyName>
+    <RootNamespace>Flashbrowse.Tool</RootNamespace>
+    <PackageId>Flashbrowse.Tool</PackageId>
+    <Version>1.13.0</Version>
+    <Description>The flashbrowse command as a .NET tool: it finds, verifies, and if necessary installs the native executable, then forwards every argument to it unchanged.</Description>
+    <PackageTags>flashbrowse;browser;browser-automation;mcp;dotnet-tool;cli</PackageTags>
+    <PackageReleaseNotes>The first release. The tool pins native flashbrowse v1.13.0. See https://github.com/nhrbuilds/flashbrowse-clients/blob/main/CHANGELOG.md</PackageReleaseNotes>
+    <PackAsTool>true</PackAsTool>
+    <ToolCommandName>flashbrowse-dotnet</ToolCommandName>
+    <GenerateDocumentationFile>false</GenerateDocumentationFile>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <None Include="README.md" Pack="true" PackagePath="\" Visible="false" />
+    <None Include="..\..\..\..\LICENSE" Pack="true" PackagePath="\" Visible="false" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\Flashbrowse\Flashbrowse.csproj" />
+  </ItemGroup>
+
+</Project>

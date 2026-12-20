@@ -1,0 +1,13 @@
+<Project>
+  <!--
+    Shipping code is held to the recommended analyzer set, on top of the
+    warnings-as-errors rule in the parent file. The test projects keep the
+    default set: a test that spells an argv array inline is readable, and the
+    rule that objects to it there says nothing about the package.
+  -->
+  <Import Project="$([MSBuild]::GetPathOfFileAbove('Directory.Build.props', '$(MSBuildThisFileDirectory)../'))" />
+
+  <PropertyGroup>
+    <AnalysisLevel>latest-recommended</AnalysisLevel>
+  </PropertyGroup>
+</Project>

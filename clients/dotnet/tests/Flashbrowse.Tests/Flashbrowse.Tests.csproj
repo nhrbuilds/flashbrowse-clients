@@ -1,0 +1,31 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net8.0</TargetFramework>
+    <IsPackable>false</IsPackable>
+    <GenerateDocumentationFile>false</GenerateDocumentationFile>
+    <AssemblyName>Flashbrowse.Tests</AssemblyName>
+    <RootNamespace>Flashbrowse.Tests</RootNamespace>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.11.1" />
+    <PackageReference Include="NUnit" Version="4.2.2" />
+    <PackageReference Include="NUnit3TestAdapter" Version="4.6.0" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\Flashbrowse\Flashbrowse.csproj" />
+    <ProjectReference Include="..\Flashbrowse.Fixtures\Flashbrowse.Fixtures.csproj" ReferenceOutputAssembly="false" />
+    <ProjectReference Include="..\..\src\Flashbrowse.Tool\Flashbrowse.Tool.csproj" ReferenceOutputAssembly="false" />
+  </ItemGroup>
+
+  <Target Name="WriteFixturePaths" AfterTargets="Build">
+    <PropertyGroup>
+      <FixtureRoot>$([System.IO.Path]::GetFullPath('$(MSBuildThisFileDirectory)../Flashbrowse.Fixtures/bin/$(Configuration)/net8.0'))</FixtureRoot>
+      <ToolRoot>$([System.IO.Path]::GetFullPath('$(MSBuildThisFileDirectory)../../src/Flashbrowse.Tool/bin/$(Configuration)/net8.0'))</ToolRoot>
+    </PropertyGroup>
+    <WriteLinesToFile File="$(OutDir)fixtures.txt" Lines="$(FixtureRoot)/FakeFlashbrowse;$(ToolRoot)/flashbrowse-dotnet" Overwrite="true" />
+  </Target>
+
+</Project>
