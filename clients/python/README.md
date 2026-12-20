@@ -1,4 +1,4 @@
-# flashbrowse-py
+# flashbrowse
 
 Python client for [flashbrowse](https://github.com/nhrbuilds/flashbrowse): a
 browser controller that returns a token-compressed accessibility tree with
@@ -23,8 +23,13 @@ npm clients live in their own repositories.
 ## Install
 
 ```bash
-pip install flashbrowse-py
+pip install flashbrowse
 ```
+
+The PyPI distribution is `flashbrowse`, the import name is `flashbrowse`, and
+the console script is `flashbrowse-py`. The script keeps that name because a
+command called `flashbrowse` would collide with the native binary, which is
+installed separately.
 
 Python 3.10 or newer, the lowest version the official `mcp` SDK installs on
 (measured: mcp 2.3.0 on 3.10, with the whole suite green and zero skips). The
@@ -103,7 +108,9 @@ Resolution order, and how each step is verified:
    published size and SHA-256, extracted, and the executable checked again.
 
 The cache lives in `$XDG_CACHE_HOME/flashbrowse-py` (`%LOCALAPPDATA%` on
-Windows) and can be moved with `cache_dir` or `FLASHBROWSE_PY_CACHE`. The pin is
+Windows) and can be moved with `cache_dir` or `FLASHBROWSE_PY_CACHE`. The
+directory keeps that name so a cache written by an earlier install keeps
+working; it is not the distribution name. The pin is
 `pins/native.json` in the
 [clients repository](https://github.com/nhrbuilds/flashbrowse-clients), the same
 file every language client reads; it records the tag, the version, and each
@@ -241,7 +248,7 @@ a newer native release. `update --check` reports the release channel without
 changing anything.
 
 **`FlashbrowseDependencyError`: the MCP SDK could not be imported.** The
-install is broken; `pip install --force-reinstall flashbrowse-py` restores it.
+install is broken; `pip install --force-reinstall flashbrowse` restores it.
 
 **A session id is refused.** `close` and `act` need an id, and the native CLI
 accepts `[A-Za-z0-9_-]{1,64}`. An id outside that set is passed through
@@ -285,7 +292,7 @@ flashbrowse has a client for each of these ecosystems. They share one contract,
 | --- | --- | --- |
 | JavaScript and TypeScript | `npm install @nhrbuilds/flashbrowse` | [nhrbuilds/flashbrowse-js](https://github.com/nhrbuilds/flashbrowse-js) |
 | Go | `go get github.com/nhrbuilds/flashbrowse-go` | [nhrbuilds/flashbrowse-go](https://github.com/nhrbuilds/flashbrowse-go) |
-| Python | `pip install flashbrowse-py` | [nhrbuilds/flashbrowse-clients](https://github.com/nhrbuilds/flashbrowse-clients) (this repository) |
+| Python | `pip install flashbrowse` | [nhrbuilds/flashbrowse-clients](https://github.com/nhrbuilds/flashbrowse-clients) (this repository) |
 | .NET | `dotnet add package Flashbrowse` | [nhrbuilds/flashbrowse-clients](https://github.com/nhrbuilds/flashbrowse-clients) |
 | PHP | `composer require nhrbuilds/flashbrowse` | [nhrbuilds/flashbrowse-php](https://github.com/nhrbuilds/flashbrowse-php) |
 

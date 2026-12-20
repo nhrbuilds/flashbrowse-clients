@@ -39,7 +39,7 @@ from .options import (
 )
 
 UPDATE_HINT = (
-    "Update a pip-managed flashbrowse-py with `pip install --upgrade flashbrowse-py`. "
+    "Update a pip-managed install with `pip install --upgrade flashbrowse`. "
     "Use update(check=True) to check the native release channel."
 )
 

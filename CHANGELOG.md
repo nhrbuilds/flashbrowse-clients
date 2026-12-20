@@ -13,6 +13,13 @@ change of that pin is a client change of its own.
 
 ### Changed
 
+- The Python distribution is named `flashbrowse` on PyPI, so the install command
+  is `pip install flashbrowse` and the wheel is
+  `flashbrowse-1.13.0-py3-none-any.whl`. The rename landed before the first
+  publish, so no released name changes under anyone. The console script keeps
+  the name `flashbrowse-py`: a command called `flashbrowse` would collide with
+  the native binary, which is installed separately. The import name and the
+  cache directory are unchanged.
 - The Go and PHP clients moved to their own repositories,
   [nhrbuilds/flashbrowse-go](https://github.com/nhrbuilds/flashbrowse-go) and
   [nhrbuilds/flashbrowse-php](https://github.com/nhrbuilds/flashbrowse-php), at

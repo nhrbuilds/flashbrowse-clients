@@ -17,7 +17,7 @@ Two clients live in this repository, Python and .NET. The others have their own:
 | --- | --- | --- |
 | JavaScript and TypeScript | `npm install @nhrbuilds/flashbrowse` | [nhrbuilds/flashbrowse-js](https://github.com/nhrbuilds/flashbrowse-js) |
 | Go | `go get github.com/nhrbuilds/flashbrowse-go` | [nhrbuilds/flashbrowse-go](https://github.com/nhrbuilds/flashbrowse-go) |
-| Python | `pip install flashbrowse-py` | [nhrbuilds/flashbrowse-clients](https://github.com/nhrbuilds/flashbrowse-clients) (this repository) |
+| Python | `pip install flashbrowse` | [nhrbuilds/flashbrowse-clients](https://github.com/nhrbuilds/flashbrowse-clients) (this repository) |
 | .NET | `dotnet add package Flashbrowse` | [nhrbuilds/flashbrowse-clients](https://github.com/nhrbuilds/flashbrowse-clients) (this repository) |
 | PHP | `composer require nhrbuilds/flashbrowse` | [nhrbuilds/flashbrowse-php](https://github.com/nhrbuilds/flashbrowse-php) |
 
@@ -27,7 +27,7 @@ five implement the contract in [spec/conformance.json](spec/conformance.json).
 
 | Language | Package | Cases | API reference |
 | --- | --- | --- | --- |
-| Python | `flashbrowse-py` (PyPI) | 893 | [clients/python/README.md](clients/python/README.md) |
+| Python | `flashbrowse` (PyPI) | 893 | [clients/python/README.md](clients/python/README.md) |
 | .NET | `Flashbrowse` (library) and `Flashbrowse.Tool` (command `flashbrowse-dotnet`) on NuGet | 494 | [clients/dotnet/README.md](clients/dotnet/README.md) |
 
 1387 cases across the two suites, every one of them a live assertion that can
@@ -49,7 +49,7 @@ working examples.
 ### Python
 
 ```bash
-pip install flashbrowse-py
+pip install flashbrowse
 ```
 
 ```python
@@ -58,8 +58,10 @@ from flashbrowse import Flashbrowse
 print(Flashbrowse().open("example.com"))
 ```
 
-Python 3.10 or newer. The `flashbrowse-py` console script forwards its arguments
-to the native CLI, so it can also be used as an MCP server entry.
+Python 3.10 or newer. The distribution is `flashbrowse` and the console
+script is `flashbrowse-py`; the script keeps that name so it never collides with
+the native binary. It forwards its arguments to the native CLI, so it can also
+be used as an MCP server entry.
 
 ### .NET
 
@@ -193,7 +195,7 @@ spec/conformance.json   the behaviour every client must show, case by case
 tools/sync_pins.py      writes pins/native.json from the release's own SHA256SUMS and manifest
 tools/generate_spec.py  writes spec/*.json and spec/*.md from a binary
 scripts/                the repository checks: dashes, links, the pinned download, package shape
-clients/python          the Python package (flashbrowse-py)
+clients/python          the Python package (flashbrowse)
 clients/dotnet          the .NET package and its flashbrowse-dotnet tool
 ```
 
