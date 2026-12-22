@@ -522,6 +522,12 @@ internal sealed class Resolver
             response = await client.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, cancellationToken)
                 .ConfigureAwait(false);
         }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            // The caller's own cancellation is not a download failure: the
+            // documented type for it is OperationCanceledException.
+            throw;
+        }
         catch (Exception error) when (error is HttpRequestException or TaskCanceledException or IOException)
         {
             throw new BinaryNotFoundException($"could not download {asset.Name} from {url}: {error.Message}", error);

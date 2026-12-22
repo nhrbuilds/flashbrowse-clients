@@ -482,6 +482,66 @@ public sealed class ResolverTests
         return pin;
     }
 
+    /// <summary>A caller's cancellation is a cancellation, not a download failure.</summary>
+    [Test]
+    public void ACancelledDownloadIsACancellation()
+    {
+        byte[] executable = File.ReadAllBytes(Support.FakePath());
+        byte[] archive = Support.Archive(executable, "flashbrowse");
+        Pin pin = PinWith(archive, executable, "tar.gz");
+        Asset asset = pin.Assets[0];
+        // A server that accepts the connection and answers nothing: the only
+        // thing that can end the request is the caller's own token.
+        using System.Net.Sockets.TcpListener silent = new(System.Net.IPAddress.Loopback, 0);
+        silent.Start();
+        int port = ((System.Net.IPEndPoint)silent.LocalEndpoint).Port;
+        List<System.Net.Sockets.TcpClient> held = new();
+        _ = Task.Run(async () =>
+        {
+            while (true)
+            {
+                System.Net.Sockets.TcpClient client;
+                try
+                {
+                    client = await silent.AcceptTcpClientAsync().ConfigureAwait(false);
+                }
+                catch (Exception error) when (error is ObjectDisposedException or System.Net.Sockets.SocketException)
+                {
+                    return;
+                }
+                lock (held)
+                {
+                    held.Add(client);
+                }
+            }
+        });
+        Resolver resolver = new(new FlashbrowseOptions
+        {
+            Environment = Support.IsolatedEnvironment(),
+            Pin = pin,
+            CacheDirectory = Path.Combine(Support.NewDirectory(), "cache"),
+            DownloadBaseUrl = $"http://127.0.0.1:{port}",
+        });
+        using CancellationTokenSource cancel = new(TimeSpan.FromMilliseconds(250));
+        try
+        {
+            Exception cancelled = Assert.CatchAsync(
+                async () => await resolver.DownloadAsync(asset, cancel.Token))!;
+            Assert.That(cancelled, Is.InstanceOf<OperationCanceledException>(), cancelled.GetType().Name);
+            Assert.That(cancelled, Is.Not.InstanceOf<FlashbrowseException>());
+        }
+        finally
+        {
+            lock (held)
+            {
+                foreach (System.Net.Sockets.TcpClient client in held)
+                {
+                    client.Dispose();
+                }
+            }
+        }
+    }
+
     /// <summary>Builds a zip archive holding the given members.</summary>
     /// <param name="members">The members, as a name and its bytes.</param>
     /// <returns>The archive's bytes.</returns>
