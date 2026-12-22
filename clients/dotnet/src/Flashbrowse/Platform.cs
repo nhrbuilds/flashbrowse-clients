@@ -106,25 +106,84 @@ internal sealed class HostPlatform
     /// Reports the glibc this host provides, or that it has none.
     /// </summary>
     /// <remarks>
-    /// It asks <c>ldd --version</c>, which answers for the C library the host
-    /// actually resolves for a dynamically linked program: the question a
-    /// pinned Linux archive raises. A musl host answers with its own name and
-    /// no glibc version, and is reported as having none.
+    /// <para>
+    /// The C library this process already runs against answers first, through
+    /// its own <c>gnu_get_libc_version</c> export: that needs no program on
+    /// <c>PATH</c>, which a distroless or minimal image does not provide.
+    /// </para>
+    /// <para>
+    /// The two fallbacks cover a host whose libc cannot be asked directly:
+    /// <c>ldd --version</c>, then <c>getconf GNU_LIBC_VERSION</c>. A musl host
+    /// answers neither with a glibc version, and is reported as having none,
+    /// which is what a pinned Linux archive needs to know.
+    /// </para>
     /// </remarks>
     /// <returns>The glibc version, or that the host has none.</returns>
-    private static (string Version, bool Found) DetectGlibc()
+    internal static (string Version, bool Found) DetectGlibc()
     {
         if (!OperatingSystem.IsLinux())
         {
             return (string.Empty, false);
         }
+        (string version, bool found) = DetectGlibcFromLibc();
+        if (found)
+        {
+            return (version, true);
+        }
+        (string, bool) reported = DetectGlibcFromTool("ldd", "--version");
+        if (reported.Item2)
+        {
+            return reported;
+        }
+        return DetectGlibcFromTool("getconf", "GNU_LIBC_VERSION");
+    }
+
+    /// <summary>Asks the C library this process runs against for its glibc version.</summary>
+    /// <returns>The version, or that this libc does not answer.</returns>
+    private static (string Version, bool Found) DetectGlibcFromLibc()
+    {
+        if (!NativeLibrary.TryLoad("libc.so.6", out IntPtr handle))
+        {
+            return (string.Empty, false);
+        }
+        try
+        {
+            if (!NativeLibrary.TryGetExport(handle, "gnu_get_libc_version", out IntPtr export) || export == IntPtr.Zero)
+            {
+                return (string.Empty, false);
+            }
+            IntPtr text = Marshal.GetDelegateForFunctionPointer<GlibcVersionProbe>(export)();
+            string? reported = Marshal.PtrToStringUTF8(text);
+            if (reported is null || !TryParseGlibcVersion(reported.Trim(), out _))
+            {
+                return (string.Empty, false);
+            }
+            return (reported.Trim(), true);
+        }
+        catch (Exception error) when (
+            error is EntryPointNotFoundException or MarshalDirectiveException or AccessViolationException)
+        {
+            return (string.Empty, false);
+        }
+        finally
+        {
+            NativeLibrary.Free(handle);
+        }
+    }
+
+    /// <summary>Runs one program that reports the host's C library, and reads a version from it.</summary>
+    /// <param name="program">The program to run.</param>
+    /// <param name="argument">Its one argument.</param>
+    /// <returns>The version, or that the program is missing or reports none.</returns>
+    private static (string Version, bool Found) DetectGlibcFromTool(string program, string argument)
+    {
         try
         {
             using Process process = new()
             {
-                StartInfo = new ProcessStartInfo("ldd")
+                StartInfo = new ProcessStartInfo(program)
                 {
-                    ArgumentList = { "--version" },
+                    ArgumentList = { argument },
                     RedirectStandardOutput = true,
                     RedirectStandardError = true,
                     UseShellExecute = false,
@@ -134,13 +193,24 @@ internal sealed class HostPlatform
             {
                 return (string.Empty, false);
             }
-            string output = process.StandardOutput.ReadToEnd();
+            // Both streams are drained as they arrive, so a program that writes
+            // more than a pipe holds cannot block the exit this waits for.
+            Task<string> output = process.StandardOutput.ReadToEndAsync();
+            _ = process.StandardError.ReadToEndAsync();
             if (!process.WaitForExit(2000))
             {
-                process.Kill(entireProcessTree: true);
+                try
+                {
+                    process.Kill(entireProcessTree: true);
+                }
+                catch (Exception error) when (
+                    error is InvalidOperationException or System.ComponentModel.Win32Exception)
+                {
+                    // It is going away either way.
+                }
                 return (string.Empty, false);
             }
-            string firstLine = output.Split('\n')[0];
+            string firstLine = output.GetAwaiter().GetResult().Split('\n')[0];
             string[] fields = firstLine.Split(' ', StringSplitOptions.RemoveEmptyEntries);
             if (fields.Length == 0)
             {
@@ -154,4 +224,9 @@ internal sealed class HostPlatform
             return (string.Empty, false);
         }
     }
+
+    /// <summary><c>const char *gnu_get_libc_version(void)</c>.</summary>
+    /// <returns>The C library's version, as a NUL-terminated string.</returns>
+    [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
+    private delegate IntPtr GlibcVersionProbe();
 }

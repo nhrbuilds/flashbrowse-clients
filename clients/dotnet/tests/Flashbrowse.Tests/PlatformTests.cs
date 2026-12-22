@@ -129,6 +129,45 @@ public sealed class PlatformTests
         Assert.That(unset.HasValue, Is.False);
     }
 
+    /// <summary>
+    /// glibc is read without any program on <c>PATH</c>, so a distroless host is
+    /// not mistaken for one without glibc.
+    /// </summary>
+    [Test]
+    public void GlibcIsFoundWithoutLddOnPath()
+    {
+        if (!OperatingSystem.IsLinux())
+        {
+            Assert.Ignore("glibc only exists on Linux");
+        }
+        string? saved = Environment.GetEnvironmentVariable("PATH");
+        string empty = Support.NewDirectory();
+        try
+        {
+            Environment.SetEnvironmentVariable("PATH", empty);
+            (string version, bool found) = HostPlatform.DetectGlibc();
+            Assert.That(found, Is.True, "a host with glibc reported none when ldd was off PATH");
+            Assert.That(HostPlatform.TryParseGlibcVersion(version, out _), Is.True, version);
+        }
+        finally
+        {
+            Environment.SetEnvironmentVariable("PATH", saved);
+        }
+    }
+
+    /// <summary>The libc the process runs against is the first and authoritative answer.</summary>
+    [Test]
+    public void TheRuntimeGlibcIsReadable()
+    {
+        if (!OperatingSystem.IsLinux())
+        {
+            Assert.Ignore("glibc only exists on Linux");
+        }
+        (string version, bool found) = HostPlatform.DetectGlibc();
+        Assert.That(found, Is.True);
+        Assert.That(HostPlatform.TryParseGlibcVersion(version, out _), Is.True, version);
+    }
+
     /// <summary>A boolean option keeps false as a value.</summary>
     [Test]
     public void AFalseBooleanIsAValue()
