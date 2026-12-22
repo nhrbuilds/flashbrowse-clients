@@ -1,0 +1,12 @@
+<Project>
+  <!--
+    The assembly identity follows the package version, so the number a caller
+    reads off a package page is the number the MCP client announces in
+    `initialize` and the number the assembly reports. It lives here rather than
+    in Directory.Build.props because a project's own Version is not known when
+    that file is evaluated; a target file is evaluated after it.
+  -->
+  <PropertyGroup Condition="'$(Version)' != ''">
+    <AssemblyVersion>$(Version)</AssemblyVersion>
+  </PropertyGroup>
+</Project>

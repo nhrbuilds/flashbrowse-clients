@@ -7,12 +7,12 @@
     <Deterministic>true</Deterministic>
     <GenerateDocumentationFile>true</GenerateDocumentationFile>
     <!--
-      The package version and the assembly identity are the same number, stated
-      once instead of left to follow Version. The identity itself always has
-      four parts, so the version the MCP client announces in initialize is
-      formatted from it in three (see PackageVersion in Options.cs).
+      The assembly identity is the package version: Directory.Build.targets
+      states it from $(Version), so the identity, the package, and the version
+      the MCP client announces in initialize cannot drift apart. The identity
+      always has four parts, so PackageVersion in Options.cs formats the string
+      it announces in three.
     -->
-    <AssemblyVersion>1.13.0</AssemblyVersion>
     <EnableNETAnalyzers>true</EnableNETAnalyzers>
     <!--
       A public member without XML documentation is a warning in a project that

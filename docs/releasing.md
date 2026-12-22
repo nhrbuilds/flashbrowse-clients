@@ -103,7 +103,7 @@ something else.
 | Client | Where the version lives | Tag |
 | --- | --- | --- |
 | Python | `version` in `clients/python/pyproject.toml`, and `__version__` in `src/flashbrowse/_version.py` | `clients/python/v1.13.0` |
-| .NET | `Version` in both `.csproj` files; the assembly version is what the MCP client reports | `clients/dotnet/v1.13.0` |
+| .NET | `Version` in both `.csproj` files; `Directory.Build.targets` states the assembly identity from it, and that identity is what the MCP client reports | `clients/dotnet/v1.13.0` |
 | Go | the module tag itself, at the root of `nhrbuilds/flashbrowse-go`; the version the client reports in `initialize` is `defaultClientVersion` in `options.go` | `v1.13.0` |
 | PHP | the tag, at the root of `nhrbuilds/flashbrowse-php`, plus `McpClient::DEFAULT_CLIENT_VERSION` for the version the client reports | `v1.13.0` |
 
