@@ -60,12 +60,15 @@ def sessions_root(env: Mapping[str, str]) -> Path:
     return Path(base) / "flashbrowse"
 
 
-def persistent_session_path(session_id: str, env: Mapping[str, str], cwd: Optional[str] = None) -> Optional[str]:
-    """The record path for an id, or None when the id is not one the CLI accepts."""
+def persistent_session_path(session_id: str, env: Mapping[str, str]) -> Optional[str]:
+    """The record path for an id, or None when the id is not one the CLI accepts.
+
+    The CLI keeps records under the cache root, never under the working
+    directory, so the path does not depend on where a command runs.
+    """
     if not _valid_id(session_id):
         return None
-    base = Path(cwd or os.getcwd())
-    return str((base / sessions_root(env) / "sessions" / f"{session_id}.json").resolve())
+    return str((sessions_root(env) / "sessions" / f"{session_id}.json").resolve())
 
 
 def _valid_id(session_id: str) -> bool:

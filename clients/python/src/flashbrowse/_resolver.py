@@ -22,6 +22,7 @@ import os
 import shutil
 import tarfile
 import tempfile
+import time
 import urllib.error
 import urllib.request
 import zipfile
@@ -128,16 +129,15 @@ class BinaryResolver:
         candidate = self.install_root(asset) / asset.executable
         if not candidate.is_file():
             return None
-        if self.file_sha256(candidate) == asset.binary_sha256:
-            self.make_executable(candidate)
-            return candidate
-        # A cached file that does not match the pin is not run: it is removed
-        # and the pinned archive installed in its place.
         try:
-            candidate.unlink()
-        except OSError:
-            pass
-        return None
+            self.verify(candidate, asset)
+        except FlashbrowseVerificationError:
+            # A cached file that does not match the pin is not run: it is
+            # removed and the pinned archive installed in its place.
+            self.discard(str(candidate))
+            return None
+        self.make_executable(candidate)
+        return candidate
 
     def find_on_path(self) -> Optional[str]:
         windows = _pin.normalise_os() == "windows"
@@ -174,12 +174,7 @@ class BinaryResolver:
         """Download, verify, extract, and install the pinned archive for this platform."""
         target = self.target()
         if target is None:
-            raise FlashbrowseBinaryError(
-                f"The pinned native release {self.pin.tag} publishes no archive for "
-                f"{_pin.normalise_os()}/{_pin.normalise_arch()}. Set binary_path or "
-                "FLASHBROWSE_BIN to a flashbrowse executable.",
-                binary_path="flashbrowse",
-            )
+            raise FlashbrowseBinaryError(self.no_archive_message(), binary_path="flashbrowse")
         asset = self.pin.asset_for(*target)
         if asset is None:
             raise FlashbrowseBinaryError(
@@ -199,9 +194,12 @@ class BinaryResolver:
 
     def install_bytes(self, asset: _pin.NativeAsset, contents: bytes) -> Path:
         directory = self.install_root(asset)
-        directory.mkdir(parents=True, exist_ok=True)
+        self.make_cache_directory(directory, asset)
         destination = directory / asset.executable
-        handle, temporary = tempfile.mkstemp(prefix=".flashbrowse-", dir=str(directory))
+        try:
+            handle, temporary = tempfile.mkstemp(prefix=".flashbrowse-", dir=str(directory))
+        except OSError as error:
+            raise self.cache_error(directory, error, asset) from error
         try:
             with os.fdopen(handle, "wb") as stream:
                 stream.write(contents)
@@ -209,16 +207,52 @@ class BinaryResolver:
                 os.fsync(stream.fileno())
             os.chmod(temporary, 0o755)
             os.replace(temporary, destination)
+        except OSError as error:
+            self.discard(temporary)
+            raise self.cache_error(directory, error, asset) from error
         except BaseException:
-            try:
-                os.unlink(temporary)
-            except OSError:
-                pass
+            self.discard(temporary)
             raise
         return destination
 
+    def make_cache_directory(self, directory: Path, asset: _pin.NativeAsset) -> None:
+        try:
+            directory.mkdir(parents=True, exist_ok=True)
+        except OSError as error:
+            raise self.cache_error(directory, error, asset) from error
+
+    @staticmethod
+    def cache_error(directory: Path, error: OSError, asset: _pin.NativeAsset) -> FlashbrowseBinaryError:
+        """A cache the client cannot write is a binary problem, not a bare OSError."""
+        return FlashbrowseBinaryError(
+            f"Could not write the flashbrowse cache at {directory}: {error}. "
+            "Point cache_dir or FLASHBROWSE_PY_CACHE at a writable directory.",
+            binary_path=asset.executable,
+        )
+
+    @staticmethod
+    def discard(path: str) -> None:
+        try:
+            os.unlink(path)
+        except OSError:
+            pass
+
     def install_root(self, asset: _pin.NativeAsset) -> Path:
         return cache_root(self.options, self.env) / self.pin.tag / f"{asset.os_name}-{asset.arch}"
+
+    def no_archive_message(self) -> str:
+        """Why this host has no pinned archive, naming the real reason."""
+        os_name = _pin.normalise_os()
+        if os_name == "linux" and runtime_glibc() is None:
+            return (
+                f"The pinned native release {self.pin.tag} publishes a Linux archive, but it links against glibc "
+                "and this host reports none (a musl host, or one without a glibc version to report). "
+                "Set binary_path or FLASHBROWSE_BIN to a build for this host."
+            )
+        return (
+            f"The pinned native release {self.pin.tag} publishes no archive for "
+            f"{os_name}/{_pin.normalise_arch()}. Set binary_path or FLASHBROWSE_BIN to a flashbrowse executable."
+        )
 
     def target(self) -> Optional[Tuple[str, str]]:
         os_name = _pin.normalise_os()
@@ -267,16 +301,28 @@ class BinaryResolver:
         digest = hashlib.sha256()
         chunks: List[bytes] = []
         received = 0
+        # `download_timeout` bounds one read; a server that drips bytes forever
+        # keeps every read inside it, so the download also has an overall
+        # deadline, checked each time bytes arrive.
+        deadline = time.monotonic() + self.options.download_timeout
+        ceiling = min(asset.size, MAX_ARCHIVE_BYTES)
         try:
             with urllib.request.urlopen(request, timeout=self.options.download_timeout) as response:
                 while True:
-                    chunk = response.read(CHUNK_BYTES)
+                    chunk = response.read1(CHUNK_BYTES)
                     if not chunk:
                         break
                     received += len(chunk)
-                    if received > asset.size:
+                    if received > ceiling:
                         raise FlashbrowseVerificationError(
-                            f"{asset.name} sent more than the pinned {asset.size} bytes.", binary_path=asset.executable
+                            f"{asset.name} sent more than the {ceiling} bytes it may carry.",
+                            binary_path=asset.executable,
+                        )
+                    if time.monotonic() > deadline:
+                        raise FlashbrowseBinaryError(
+                            f"Could not download {asset.name}: it did not finish within "
+                            f"{self.options.download_timeout} seconds.",
+                            binary_path=asset.executable,
                         )
                     digest.update(chunk)
                     chunks.append(chunk)
@@ -287,6 +333,12 @@ class BinaryResolver:
         except urllib.error.URLError as error:
             raise FlashbrowseBinaryError(
                 f"Could not download {asset.name}: {error.reason}.", binary_path=asset.executable
+            ) from error
+        except TimeoutError as error:
+            raise FlashbrowseBinaryError(
+                f"Could not download {asset.name}: the connection timed out after "
+                f"{self.options.download_timeout} seconds of silence.",
+                binary_path=asset.executable,
             ) from error
         if received != asset.size:
             raise FlashbrowseVerificationError(
