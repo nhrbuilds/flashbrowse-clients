@@ -166,10 +166,13 @@ public sealed class McpProtocolTests
             Handshake + "expect\nemit " + filler + "\n",
             new McpClientOptions { MaxResponseLineBytes = 1024, MaxLineBytes = 1024 });
 
-        McpClientException error = Assert.ThrowsAsync<McpClientException>(
+        McpClientException error = Assert.ThrowsAsync<LineLimitException>(
             async () => await client.CallToolAsync("echo"))!;
 
+        Assert.That(error, Is.InstanceOf<FlashbrowseException>(), "the limit is outside the one hierarchy");
         Assert.That(error.Message, Does.Contain("1024"));
+        Assert.That(((LineLimitException)error).Limit, Is.EqualTo(1024));
+        Assert.That(((LineLimitException)error).IsRequest, Is.False);
     }
 
     /// <summary>A line exactly at the limit is accepted, so the boundary is inclusive.</summary>
@@ -287,6 +290,25 @@ public sealed class McpProtocolTests
 
         Assert.That(DateTime.UtcNow - started, Is.LessThan(TimeSpan.FromSeconds(15)));
         Assert.That(error.Method, Is.EqualTo("initialize"));
+    }
+
+    /// <summary>A finished request leaves nothing behind, however many are made.</summary>
+    [Test]
+    public async Task ASuccessfulRequestKeepsNoBookkeeping()
+    {
+        string script = Handshake;
+        for (int index = 0; index < 5; index++)
+        {
+            script += "expect\nline " + ToolsResult + "\n";
+        }
+        await using FlashbrowseMcpClient client = await ScriptedAsync(script);
+
+        for (int index = 0; index < 5; index++)
+        {
+            Assert.That(await client.ListToolsAsync(), Has.Count.EqualTo(1));
+        }
+
+        Assert.That(client.OutstandingRequests, Is.Zero, "the transport kept an entry per answered request");
     }
 
     /// <summary>Starts a client whose server follows a script.</summary>

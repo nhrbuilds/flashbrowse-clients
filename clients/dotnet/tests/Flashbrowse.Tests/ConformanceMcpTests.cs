@@ -104,10 +104,11 @@ public sealed class ConformanceMcpTests
             Support.IsolatedEnvironment(),
             new McpClientOptions { MaxLineBytes = 1024, MaxResponseLineBytes = 1024 });
 
-        McpClientException error = Assert.ThrowsAsync<McpClientException>(
+        McpClientException error = Assert.ThrowsAsync<LineLimitException>(
             async () => await client.CallToolAsync("big", new Dictionary<string, object?> { ["bytes"] = 65536 }))!;
 
         Assert.That(error.Message, Does.Contain("1024"));
+        Assert.That(((LineLimitException)error).IsRequest, Is.False, "the server's line was the oversized one");
     }
 
     /// <summary>C34: close is idempotent and stops the server.</summary>

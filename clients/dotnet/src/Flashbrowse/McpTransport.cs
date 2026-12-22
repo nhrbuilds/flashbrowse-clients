@@ -10,20 +10,32 @@ using ModelContextProtocol.Protocol;
 namespace Flashbrowse;
 
 /// <summary>
-/// Reports that a server message passed the configured line limit.
+/// Reports that an MCP message passed the configured line limit.
 /// </summary>
-public sealed class LineLimitException : Exception
+/// <remarks>
+/// It derives from <see cref="McpClientException"/>, so it is part of the one
+/// hierarchy a caller catches, and a failed request reports it unchanged
+/// rather than wrapping it in a second error.
+/// </remarks>
+public sealed class LineLimitException : McpClientException
 {
     /// <summary>Initializes a new instance of the <see cref="LineLimitException"/> class.</summary>
     /// <param name="limit">The most bytes one message may take.</param>
-    public LineLimitException(int limit)
-        : base($"MCP server message exceeds the {limit} byte line limit")
+    /// <param name="request">Whether this client's request passed the cap, rather than the server's message.</param>
+    public LineLimitException(int limit, bool request = false)
+        : base(request
+            ? $"MCP request message exceeds the {limit} byte line limit"
+            : $"MCP server message exceeds the {limit} byte line limit")
     {
         Limit = limit;
+        IsRequest = request;
     }
 
     /// <summary>Gets the most bytes one message may take.</summary>
     public int Limit { get; }
+
+    /// <summary>Gets a value indicating whether the oversized message was this client's own request.</summary>
+    public bool IsRequest { get; }
 }
 
 /// <summary>A raw JSON-RPC error the server sent, kept so the failure reports exactly what arrived.</summary>
@@ -153,7 +165,7 @@ internal sealed class StdioMcpTransport : IClientTransport, ITransport, IAsyncDi
         byte[] payload = JsonSerializer.SerializeToUtf8Bytes(message, McpJsonUtilities.DefaultOptions);
         if (payload.Length + 1 > _maxLineBytes)
         {
-            throw new LineLimitException(_maxLineBytes);
+            throw new LineLimitException(_maxLineBytes, request: true);
         }
         if (message is JsonRpcRequest request)
         {
@@ -175,6 +187,9 @@ internal sealed class StdioMcpTransport : IClientTransport, ITransport, IAsyncDi
             _writeGate.Release();
         }
     }
+
+    /// <summary>Gets how many request methods are still waiting for an answer.</summary>
+    internal int OutstandingMethods => _outgoingMethods.Count;
 
     /// <summary>
     /// Takes the raw error the server sent for a method, so a failure can report
@@ -387,6 +402,12 @@ internal sealed class StdioMcpTransport : IClientTransport, ITransport, IAsyncDi
                     errorMessage.Error.Message,
                     errorMessage.Error.Data is JsonElement element ? element : null)));
             }
+        }
+        else if (message is JsonRpcResponse answer)
+        {
+            // The method is kept only until its answer arrives, so a long
+            // session does not accumulate one entry per successful request.
+            _outgoingMethods.TryRemove(Key(answer.Id), out _);
         }
         _incoming.Writer.TryWrite(message);
     }

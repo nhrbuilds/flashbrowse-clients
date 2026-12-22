@@ -57,6 +57,9 @@ public sealed class FlashbrowseMcpClient : IAsyncDisposable
     /// <summary>Gets the server process's id, or 0 once it has been reaped.</summary>
     public int Pid => _transport.Pid;
 
+    /// <summary>Gets how many requests are still waiting for an answer.</summary>
+    internal int OutstandingRequests => _transport.OutstandingMethods;
+
     /// <summary>Gets the tail of what the server wrote to standard error, which is where flashbrowse logs.</summary>
     public string StderrTail => _transport.Stderr;
 
