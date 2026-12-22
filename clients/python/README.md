@@ -4,10 +4,11 @@ Python client for [flashbrowse](https://github.com/nhrbuilds/flashbrowse): a
 browser controller that returns a token-compressed accessibility tree with
 numbered action ids, and an MCP server that exposes the same browser over stdio.
 
-Installing this package gives you a working `flashbrowse` binary: it looks for
-one you already have, and otherwise downloads the pinned native release for your
-platform, verifies its size and SHA-256 against the published release, and keeps
-a verified copy in your user cache.
+The package runs a native `flashbrowse` binary and finds one on the first
+command: it looks for one you already have, and otherwise downloads the pinned
+native release for your platform, verifies its size and SHA-256 against the
+published release, and keeps a verified copy in your user cache. `pip install`
+itself downloads no binary.
 
 ```python
 from flashbrowse import Flashbrowse, OpenOptions
@@ -95,7 +96,12 @@ asyncio.run(main())
 `list_tools`, `call_tool`, `notify`, and `close`, and both take
 `McpClientOptions(request_timeout=125.0, initialize_timeout=20.0,
 shutdown_timeout=5.0, max_line_bytes=1_048_576,
-max_response_line_bytes=67_108_864)`.
+max_response_line_bytes=67_108_864)`. `max_line_bytes` bounds one request this
+client sends and `max_response_line_bytes` one message the server sends back: a
+request past its cap raises `FlashbrowseMcpError` in the call that built it,
+before anything goes on the wire, and the connection stays usable. The native
+server's own request cap is 1 MiB plus 64 KiB, so a larger client cap cannot
+produce a request the server would accept.
 
 ## The binary
 
@@ -118,6 +124,11 @@ platform's archive size and digests.
 
 `client.resolve_binary()` reports what would run, `client.ensure_binary()`
 installs the pin now, and `client.native_version` is the pinned native version.
+
+A command started by `run` gets its own session on POSIX, so a timeout or an
+output limit stops the whole tree it started, not only the direct child: a
+browser left behind by a timed-out `open` would hold the pipe and keep the call
+waiting. Both paths send `SIGTERM`, wait 250 ms, and then `SIGKILL`.
 
 ## Environment variables
 
@@ -234,8 +245,14 @@ left by an older package version, produces this. Delete
 `<cache>/flashbrowse-py/<version>/` and try again; the client re-downloads and
 re-verifies.
 
-**`FlashbrowseDependencyError`: the cache could not be written.** Point
-`cache_dir` or `FLASHBROWSE_PY_CACHE` at a writable directory.
+**`FlashbrowseBinaryError`: the cache could not be written.** Point
+`cache_dir` or `FLASHBROWSE_PY_CACHE` at a writable directory. The message
+names the directory and the operating system's own reason.
+
+**`FlashbrowseBinaryError`: the download did not finish in time.** The
+`download_timeout` deadline covers the whole transfer, so a server that drips
+bytes slowly is refused instead of holding the call open. Raise
+`download_timeout` on a slow link.
 
 **A command times out or returns nothing.** Set `timeout` on the call's options
 and `verbose=True` on the client: the native binary writes its logs to standard
@@ -262,25 +279,25 @@ itself: `spec/cli-flags.json` (every flag and its values),
 `spec/tool-surface.json` (every MCP tool and its schema), and
 `spec/conformance.json`, the behaviour list every language client must pass.
 
-The suite is 893 cases and runs offline in about 45 seconds:
+The suite is 904 cases and runs offline in about 50 seconds:
 
 | Suite | Cases | What it holds |
 | --- | --- | --- |
 | `test_flag_matrix.py` | 486 | every flag of every command: set, unset, spaced, dash-led, empty, negative, every documented enum value, every rejected one |
 | `test_tool_surface.py` | 204 | all 25 tools: names, descriptions, schemas, required properties, argument round-trip |
-| `test_faults.py` | 47 | a binary, an archive and a server that misbehave on demand |
-| `test_conformance.py` | 42 | the 41 cases of `spec/conformance.json`, plus the completeness check |
+| `test_faults.py` | 54 | a binary, an archive and a server that misbehave on demand |
+| `test_conformance.py` | 43 | the 41 cases of `spec/conformance.json`, plus the completeness check |
 | `test_errors.py` | 34 | every error type, its fields, and the hierarchy |
 | `test_option_semantics.py` | 28 | unset against zero, empty and false |
 | `test_session_unit.py` | 17 | records, locks, liveness, attached tabs |
-| `test_framing.py` | 12 | partial lines, CRLF, blank lines, split UTF-8, unknown ids |
+| `test_framing.py` | 15 | partial lines, CRLF, blank lines, split UTF-8, unknown ids |
 | `test_lifecycle.py` | 12 | repeated cycles, double close, close mid-request, leaks |
 | `test_args.py` | 8 | the argument builders and the declared floor |
 | `test_flag_parity.py` | 3 | the typed API covers the spec's flags |
 
 ```bash
-pytest                                                     # 891 passed, 2 skipped without a binary
-FLASHBROWSE_REQUIRE_TEST_DEPS=1 FLASHBROWSE_TEST_BINARY=/path/to/flashbrowse pytest   # 893 passed, 0 skipped
+pytest                                                     # 902 passed, 2 skipped without a binary
+FLASHBROWSE_REQUIRE_TEST_DEPS=1 FLASHBROWSE_TEST_BINARY=/path/to/flashbrowse pytest   # 904 passed, 0 skipped
 ```
 
 ## Clients for other languages
