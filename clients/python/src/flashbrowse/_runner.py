@@ -2,12 +2,16 @@
 
 Output is bounded: stdout past `max_output_bytes` stops the process instead of
 buffering the rest, and stderr keeps only its tail because it is reported, not
-returned. A timeout that is set always ends the process.
+returned. A timeout that is set always ends the process, and so does an
+oversized stream: both escalate from SIGTERM to SIGKILL, because a child that
+ignores SIGTERM would otherwise run forever.
 """
 
 from __future__ import annotations
 
+import os
 import platform
+import signal
 import subprocess
 import threading
 from typing import IO, List, Optional, Sequence
@@ -26,10 +30,13 @@ DEFAULT_MAX_OUTPUT_BYTES = 64 * 1024 * 1024
 STDERR_EXCERPT_CHARS = 4000
 TRUNCATED_PREFIX = "[stderr excerpt truncated]\n"
 KILL_GRACE_SECONDS = 0.25
+# `run` puts the child in its own session on POSIX, so a timed-out or oversized
+# command can be stopped together with every browser it started.
+OWN_SESSION = not PLATFORM.startswith("win")
 
 
-def terminate_process(process: subprocess.Popen[bytes], force: bool = False) -> None:
-    """Stop a process, and its descendants on Windows."""
+def terminate_process(process: subprocess.Popen[bytes], force: bool = False, group: bool = False) -> None:
+    """Stop a process, and its descendants on Windows and inside a POSIX group."""
     if process.poll() is not None:
         return
     if PLATFORM.startswith("win") and process.pid is not None:
@@ -50,6 +57,14 @@ def terminate_process(process: subprocess.Popen[bytes], force: bool = False) -> 
             except OSError:
                 pass
         return
+    if group and process.pid is not None:
+        try:
+            os.killpg(process.pid, signal.SIGKILL if force else signal.SIGTERM)
+            return
+        except ProcessLookupError:
+            return
+        except OSError:
+            pass
     try:
         if force:
             process.kill()
@@ -110,11 +125,12 @@ class ProcessRunner:
                 stdin=subprocess.DEVNULL,
                 stdout=subprocess.PIPE,
                 stderr=subprocess.PIPE,
+                start_new_session=OWN_SESSION,
             )
         except OSError as error:
             raise self.spawn_error(executable, argv, error) from error
 
-        state = _Collector(settings.max_output_bytes, process)
+        state = _Collector(settings.max_output_bytes, process, group=OWN_SESSION)
         threads = [
             threading.Thread(target=state.read_stdout, daemon=True),
             threading.Thread(target=state.read_stderr, daemon=True),
@@ -124,11 +140,11 @@ class ProcessRunner:
         try:
             process.wait(timeout=settings.timeout)
         except subprocess.TimeoutExpired:
-            terminate_process(process)
+            terminate_process(process, group=OWN_SESSION)
             try:
                 process.wait(timeout=KILL_GRACE_SECONDS)
             except subprocess.TimeoutExpired:
-                terminate_process(process, force=True)
+                terminate_process(process, force=True, group=OWN_SESSION)
                 process.wait()
             for thread in threads:
                 thread.join(timeout=1.0)
@@ -188,9 +204,10 @@ class ProcessRunner:
 class _Collector:
     """Reads a child's two pipes while bounding what is kept."""
 
-    def __init__(self, limit: int, process: subprocess.Popen[bytes]) -> None:
+    def __init__(self, limit: int, process: subprocess.Popen[bytes], group: bool = False) -> None:
         self.limit = limit
         self.process = process
+        self.group = group
         self.stdout_chunks: List[bytes] = []
         self.stdout_bytes = 0
         self.stderr_chunks: List[bytes] = []
@@ -218,20 +235,38 @@ class _Collector:
                 return
             if not chunk:
                 return
-            with self._lock:
-                if name == "stdout":
-                    total = self.stdout_bytes + len(chunk)
-                    if total > self.limit:
-                        if self.overflow_stream is None:
-                            self.overflow_stream = "stdout"
-                            terminate_process(self.process)
-                        return
-                    self.stdout_bytes = total
-                    self.stdout_chunks.append(chunk)
-                else:
+            if name != "stdout":
+                with self._lock:
                     self.stderr_bytes += len(chunk)
                     self.stderr_chunks.append(chunk)
                     self._trim_stderr()
+                continue
+            with self._lock:
+                if self.overflow_stream is not None:
+                    return
+                total = self.stdout_bytes + len(chunk)
+                if total <= self.limit:
+                    self.stdout_bytes = total
+                    self.stdout_chunks.append(chunk)
+                    continue
+                self.overflow_stream = "stdout"
+            self._stop_over_limit()
+            return
+
+    def _stop_over_limit(self) -> None:
+        """End a child that wrote past the limit, escalating past a refused SIGTERM.
+
+        This runs on the reader's own thread, and outside the lock: the caller
+        may be waiting with no deadline at all, so nothing else would ever stop
+        the child, and the stderr reader still has to be able to run.
+        """
+        terminate_process(self.process, group=self.group)
+        try:
+            self.process.wait(timeout=KILL_GRACE_SECONDS)
+            return
+        except subprocess.TimeoutExpired:
+            pass
+        terminate_process(self.process, force=True, group=self.group)
 
     def _trim_stderr(self) -> None:
         while sum(len(chunk) for chunk in self.stderr_chunks) > STDERR_EXCERPT_CHARS * 4:

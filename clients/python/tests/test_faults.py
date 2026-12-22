@@ -132,6 +132,73 @@ def test_a_single_oversized_line_does_not_fill_memory(
         client.run(["--version"], RunOptions(max_output_bytes=8192))
 
 
+def test_an_output_limit_is_reported_even_with_no_timeout_set(
+    tmp_path: Path, isolated_env: Dict[str, str]
+) -> None:
+    """A child that refuses SIGTERM must still end at the output limit.
+
+    With no timeout configured, the only thing that can stop the child is the
+    output limit itself, so it escalates to SIGKILL instead of sending one
+    SIGTERM and waiting forever.
+    """
+    script = write_script(tmp_path / "bin", "flashbrowse")
+    client = fake_client(script, dict(isolated_env, FAKE_MODE="ignore-term-flood"))
+    started = time.monotonic()
+    with pytest.raises(FlashbrowseOutputLimitError) as failure:
+        client.run(["--version"], RunOptions(max_output_bytes=8192))
+    elapsed = time.monotonic() - started
+    assert elapsed < 15, f"the escalation took {elapsed:.1f}s"
+    assert "output limit" in str(failure.value)
+
+
+def test_an_output_limit_is_reported_before_a_generous_timeout(
+    tmp_path: Path, isolated_env: Dict[str, str]
+) -> None:
+    script = write_script(tmp_path / "bin", "flashbrowse")
+    client = fake_client(script, dict(isolated_env, FAKE_MODE="ignore-term-flood"))
+    started = time.monotonic()
+    with pytest.raises(FlashbrowseOutputLimitError):
+        client.run(["--version"], RunOptions(timeout=60.0, max_output_bytes=8192))
+    assert time.monotonic() - started < 15
+
+
+def test_a_timed_out_command_takes_its_descendants_with_it(
+    tmp_path: Path, isolated_env: Dict[str, str]
+) -> None:
+    """A timed-out command must not leave a browser of its own behind."""
+    script = write_script(tmp_path / "bin", "flashbrowse")
+    record = tmp_path / "child.pid"
+    client = fake_client(
+        script, dict(isolated_env, FAKE_MODE="spawn-child", FAKE_CHILD_RECORD=str(record))
+    )
+    with pytest.raises(FlashbrowseTimeoutError):
+        client.run(["--version"], RunOptions(timeout=0.5))
+    assert record.exists(), "the fake command never started its descendant"
+    child = int(record.read_text(encoding="utf-8"))
+    deadline = time.monotonic() + 5.0
+    while alive(child) and time.monotonic() < deadline:
+        time.sleep(0.05)
+    assert not alive(child), "the descendant survived the timeout"
+
+
+def test_an_output_limit_takes_descendants_with_it_too(
+    tmp_path: Path, isolated_env: Dict[str, str]
+) -> None:
+    script = write_script(tmp_path / "bin", "flashbrowse")
+    record = tmp_path / "child.pid"
+    client = fake_client(
+        script,
+        dict(isolated_env, FAKE_MODE="spawn-child", FAKE_CHILD_RECORD=str(record), FAKE_FLOOD="1"),
+    )
+    with pytest.raises(FlashbrowseOutputLimitError):
+        client.run(["--version"], RunOptions(max_output_bytes=8192))
+    child = int(record.read_text(encoding="utf-8"))
+    deadline = time.monotonic() + 5.0
+    while alive(child) and time.monotonic() < deadline:
+        time.sleep(0.05)
+    assert not alive(child), "the descendant survived the output limit"
+
+
 def test_a_stderr_flood_keeps_only_a_tail(tmp_path: Path, isolated_env: Dict[str, str]) -> None:
     script = write_script(tmp_path / "bin", "flashbrowse")
     client = fake_client(script, dict(isolated_env, FAKE_MODE="stderr-flood", FAKE_STDERR_LINES="2000"))
@@ -143,6 +210,87 @@ def test_a_stderr_flood_keeps_only_a_tail(tmp_path: Path, isolated_env: Dict[str
     with pytest.raises(FlashbrowseError) as failure:
         failing.run(["--version"])
     assert len(failure.value.stderr) <= 4100
+
+
+def test_an_unwritable_cache_is_a_typed_error(tmp_path: Path, isolated_env: Dict[str, str]) -> None:
+    """A `cache_dir` that is a file must not surface as a bare `OSError`."""
+    blocked = tmp_path / "cache-is-a-file"
+    blocked.write_text("", encoding="utf-8")
+    pin = pin_for_archive(tarball())
+    resolver = BinaryResolver(FlashbrowseOptions(env=dict(isolated_env), cache_dir=str(blocked)))
+    resolver.pin = pin
+    with pytest.raises(FlashbrowseBinaryError) as failure:
+        resolver.install_bytes(pin.assets[0], b"contents")
+    assert "cache" in str(failure.value)
+    assert "cache_dir" in str(failure.value)
+
+
+def test_a_drip_feed_download_hits_its_overall_deadline(
+    tmp_path: Path, isolated_env: Dict[str, str]
+) -> None:
+    """`download_timeout` is a deadline, not just a per-read socket timeout."""
+    import threading
+    from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+
+    archive = tarball(payload=os.urandom(40_000))
+    pin = pin_for_archive(archive)
+
+    class Handler(BaseHTTPRequestHandler):
+        def do_GET(self) -> None:  # noqa: N802 - the server names it
+            self.send_response(200)
+            self.send_header("content-length", str(len(archive)))
+            self.end_headers()
+            for offset in range(0, len(archive), 1024):
+                try:
+                    self.wfile.write(archive[offset : offset + 1024])
+                    self.wfile.flush()
+                except OSError:
+                    return
+                time.sleep(0.1)
+
+        def log_message(self, *args: Any) -> None:
+            pass
+
+    server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+    thread = threading.Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+    try:
+        url = f"http://127.0.0.1:{server.server_address[1]}"
+        resolver = BinaryResolver(
+            FlashbrowseOptions(env=dict(isolated_env), download_base_url=url, download_timeout=0.4)
+        )
+        resolver.pin = pin
+        began = time.monotonic()
+        with pytest.raises(FlashbrowseBinaryError) as failure:
+            resolver.install()
+        elapsed = time.monotonic() - began
+    finally:
+        server.shutdown()
+        server.server_close()
+        thread.join(timeout=5)
+    assert "did not finish" in str(failure.value), str(failure.value)
+    assert elapsed < 8, f"the deadline took {elapsed:.1f}s to fire"
+
+
+def test_a_host_without_glibc_is_told_the_linux_archive_needs_it(
+    tmp_path: Path, isolated_env: Dict[str, str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A musl host is published for; it is not told the platform is unsupported."""
+    import platform as platform_module
+
+    from flashbrowse import _resolver
+
+    monkeypatch.setattr(_resolver, "runtime_glibc", lambda: None)
+    monkeypatch.setattr(_resolver._pin, "normalise_os", lambda: "linux")
+    monkeypatch.setattr(_resolver._pin, "normalise_arch", lambda: "x86_64")
+    resolver = BinaryResolver(FlashbrowseOptions(env=dict(isolated_env), cache_dir=str(tmp_path / "cache")))
+    resolver.pin = pin_for_archive(tarball())
+    with pytest.raises(FlashbrowseBinaryError) as failure:
+        resolver.install()
+    message = str(failure.value)
+    assert "glibc" in message
+    assert "publishes no archive" not in message
+    assert platform_module.system() == "Linux"
 
 
 # -- the archive ---------------------------------------------------------------

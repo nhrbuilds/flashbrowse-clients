@@ -10,6 +10,7 @@ from __future__ import annotations
 import json
 import os
 import signal
+import subprocess
 import sys
 import time
 
@@ -92,6 +93,38 @@ def main() -> int:
         _signal.signal(_signal.SIGTERM, lambda *_: None)
         sys.stdout.write("ignoring SIGTERM\n")
         sys.stdout.flush()
+        time.sleep(30)
+        return 0
+    if mode == "ignore-term-flood":
+        # A child that refuses SIGTERM and keeps writing: only SIGKILL ends it.
+        signal.signal(signal.SIGTERM, lambda *_: None)
+        chunk = b"x" * 65536
+        total = int(os.environ.get("FAKE_BYTES", "20000000"))
+        written = 0
+        while written < total:
+            sys.stdout.buffer.write(chunk)
+            sys.stdout.buffer.flush()
+            written += len(chunk)
+        time.sleep(30)
+        return 0
+    if mode == "spawn-child":
+        # A command that leaves a descendant behind unless the whole group goes.
+        child = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(60)"])
+        destination = os.environ.get("FAKE_CHILD_RECORD")
+        if destination:
+            with open(destination, "w", encoding="utf-8") as stream:
+                stream.write(str(child.pid))
+        if os.environ.get("FAKE_IGNORE_TERM") == "1":
+            signal.signal(signal.SIGTERM, lambda *_: None)
+        sys.stdout.write("started\n")
+        sys.stdout.flush()
+        if os.environ.get("FAKE_FLOOD") == "1":
+            chunk = b"x" * 65536
+            written = 0
+            while written < 20_000_000:
+                sys.stdout.buffer.write(chunk)
+                sys.stdout.buffer.flush()
+                written += len(chunk)
         time.sleep(30)
         return 0
     if mode == "signal":
