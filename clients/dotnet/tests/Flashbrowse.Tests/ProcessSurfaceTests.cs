@@ -230,7 +230,9 @@ public sealed class ProcessSurfaceTests
 
         child.Terminate();
 
-        Assert.That(Support.WaitGone(child.Pid, TimeSpan.FromSeconds(5)), Is.True);
+        // The child's own exit is the evidence: a pid probe can read a reused
+        // id as still running once the machine has spawned many processes.
+        Assert.That(child.WaitForExitAsync().Wait(TimeSpan.FromSeconds(10)), Is.True, "the child outlived SIGTERM");
     }
 
     /// <summary>Killing a child ends it immediately.</summary>
@@ -242,7 +244,7 @@ public sealed class ProcessSurfaceTests
 
         child.Kill();
 
-        Assert.That(Support.WaitGone(child.Pid, TimeSpan.FromSeconds(5)), Is.True);
+        Assert.That(child.WaitForExitAsync().Wait(TimeSpan.FromSeconds(10)), Is.True, "the child outlived SIGKILL");
     }
 
     /// <summary>An inheriting child has no pipes and reaches the same executable.</summary>
@@ -250,7 +252,9 @@ public sealed class ProcessSurfaceTests
     public async Task AnInheritingChildHasNoPipes()
     {
         string record = Support.RecorderPath();
-        FlashbrowseClient client = Support.FakeClient(Support.IsolatedEnvironment(), record);
+        // The "exit" mode prints nothing: an inheriting child writes to this
+        // process's own stdout, so a talking fake would land in the test log.
+        FlashbrowseClient client = Support.FakeClient(Support.IsolatedEnvironment(), record, "exit");
         await using ChildProcess child = await client.SpawnAsync(
             new[] { "--engine", "firefox", "open", "example.com" },
             new SpawnOptions { Inherit = true });
@@ -292,6 +296,58 @@ public sealed class ProcessSurfaceTests
         Assert.That(error.BinaryPath, Is.EqualTo(missing));
         Assert.That(error.Command, Is.EqualTo(new[] { "--version" }));
         Assert.That(error.InnerException, Is.Not.Null);
+    }
+
+    /// <summary>A bare configured name is found on the client's own PATH.</summary>
+    [Test]
+    public async Task ABareConfiguredNameUsesTheClientsPath()
+    {
+        string directory = Support.NewDirectory();
+        Support.InstallFake(directory, "flashbrowse");
+        string record = Support.RecorderPath();
+        Dictionary<string, string> environment = Support.IsolatedEnvironment();
+        environment["PATH"] = directory;
+        environment["FLASHBROWSE_FAKE_RECORD"] = record;
+        FlashbrowseClient client = new(new FlashbrowseOptions { BinaryPath = "flashbrowse", Environment = environment });
+
+        await client.RunAsync(new[] { "--version" });
+
+        Assert.That(Support.Invocations(record), Has.Count.EqualTo(1), "the client's PATH did not name it");
+    }
+
+    /// <summary>A bare configured name is never taken from this process's PATH instead.</summary>
+    [Test]
+    public void ABareConfiguredNameIsNotTakenFromTheProcessPath()
+    {
+        if (OperatingSystem.IsWindows())
+        {
+            Assert.Ignore("the fixture's name resolution differs on Windows");
+        }
+        string processOnly = Support.NewDirectory();
+        Support.InstallFake(processOnly, "flashbrowse-parent-only");
+        string clientDirectory = Support.NewDirectory();
+        string? saved = Environment.GetEnvironmentVariable("PATH");
+        try
+        {
+            Environment.SetEnvironmentVariable(
+                "PATH", processOnly + Path.PathSeparator + (saved ?? string.Empty));
+            Dictionary<string, string> environment = Support.IsolatedEnvironment();
+            environment["PATH"] = clientDirectory;
+            FlashbrowseClient client = new(new FlashbrowseOptions
+            {
+                BinaryPath = "flashbrowse-parent-only",
+                Environment = environment,
+            });
+
+            BinaryNotFoundException error = Assert.ThrowsAsync<BinaryNotFoundException>(
+                async () => await client.RunAsync(new[] { "--version" }))!;
+
+            Assert.That(error.Message, Does.Contain("PATH"));
+        }
+        finally
+        {
+            Environment.SetEnvironmentVariable("PATH", saved);
+        }
     }
 
     /// <summary>A file that cannot be executed is reported rather than run.</summary>

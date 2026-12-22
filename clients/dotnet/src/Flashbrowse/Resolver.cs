@@ -24,7 +24,32 @@ internal sealed class ClientEnvironment
     /// <summary>Reads one variable.</summary>
     /// <param name="name">The variable's name.</param>
     /// <returns>Its value, or <see langword="null"/> when it is unset.</returns>
-    internal string? this[string name] => _values.TryGetValue(name, out string? value) ? value : null;
+    /// <remarks>
+    /// Windows stores an environment block with its own casing, commonly
+    /// <c>Path</c> for <c>PATH</c>, so a miss is retried without case there.
+    /// </remarks>
+    internal string? this[string name]
+    {
+        get
+        {
+            if (_values.TryGetValue(name, out string? value))
+            {
+                return value;
+            }
+            if (!OperatingSystem.IsWindows())
+            {
+                return null;
+            }
+            foreach (KeyValuePair<string, string> entry in _values)
+            {
+                if (string.Equals(entry.Key, name, StringComparison.OrdinalIgnoreCase))
+                {
+                    return entry.Value;
+                }
+            }
+            return null;
+        }
+    }
 
     /// <summary>Builds the environment a client's commands run in.</summary>
     /// <param name="overlay">The client's own variables.</param>
@@ -150,7 +175,7 @@ internal sealed class Resolver
             bool namesAPath = Path.IsPathRooted(configured) ||
                               configured.Contains('/') ||
                               configured.Contains('\\');
-            return namesAPath ? Path.GetFullPath(configured, WorkDirectory()) : configured;
+            return namesAPath ? Path.GetFullPath(configured, WorkDirectory()) : ResolveBare(configured!);
         }
         string? cached = CachedBinary();
         if (cached is not null)
@@ -292,6 +317,78 @@ internal sealed class Resolver
         return null;
     }
 
+    /// <summary>
+    /// Finds a bare configured name on the client's own <c>PATH</c>.
+    /// </summary>
+    /// <remarks>
+    /// <c>Process.Start</c> resolves a bare name against this process's
+    /// environment, while every command runs in the client's. Left to the
+    /// runtime, a name the client's environment does not name could still run,
+    /// and one it does name could fail to start.
+    /// </remarks>
+    /// <param name="name">The configured executable name.</param>
+    /// <returns>The absolute path to run.</returns>
+    /// <exception cref="BinaryNotFoundException">The client's <c>PATH</c> does not hold it.</exception>
+    internal string ResolveBare(string name)
+    {
+        string? found = FindExecutable(name);
+        if (found is not null)
+        {
+            return found;
+        }
+        throw new BinaryNotFoundException(
+            $"the configured flashbrowse executable \"{name}\" is not on the PATH the client's environment defines. " +
+            "Set FlashbrowseOptions.BinaryPath or FLASHBROWSE_BIN to an absolute path, or name that directory in " +
+            "FlashbrowseOptions.Environment[\"PATH\"]")
+        {
+            BinaryPath = name,
+        };
+    }
+
+    /// <summary>Finds one executable name on the client's <c>PATH</c>.</summary>
+    /// <param name="name">The name to look for.</param>
+    /// <returns>Its absolute path, or <see langword="null"/>.</returns>
+    internal string? FindExecutable(string name)
+    {
+        bool windows = string.Equals(Platform.OsName, "windows", StringComparison.Ordinal);
+        List<string> names = new() { name };
+        if (windows && Path.GetExtension(name).Length == 0)
+        {
+            names.AddRange(new[] { name + ".exe", name + ".bat", name + ".cmd" });
+        }
+        foreach (string directory in DirectoriesOnPath())
+        {
+            foreach (string candidateName in names)
+            {
+                string candidate = Path.Combine(directory, candidateName);
+                if (!File.Exists(candidate))
+                {
+                    continue;
+                }
+                if (!windows && !CanExecute(candidate))
+                {
+                    continue;
+                }
+                return Path.GetFullPath(candidate);
+            }
+        }
+        return null;
+    }
+
+    /// <summary>Returns every directory the client's <c>PATH</c> names, in order.</summary>
+    /// <returns>The directories, with a relative entry resolved against the client's working directory.</returns>
+    private IEnumerable<string> DirectoriesOnPath()
+    {
+        foreach (string raw in (Environment["PATH"] ?? string.Empty).Split(Path.PathSeparator))
+        {
+            if (raw.Length == 0)
+            {
+                continue;
+            }
+            yield return Path.IsPathRooted(raw) ? raw : Path.Combine(WorkDirectory(), raw);
+        }
+    }
+
     /// <summary>Looks for the real executable on <c>PATH</c>, refusing a JavaScript shim.</summary>
     /// <returns>The executable, or <see langword="null"/> when there is none.</returns>
     /// <exception cref="BinaryNotFoundException">The only candidate on <c>PATH</c> is a shim.</exception>
@@ -302,14 +399,8 @@ internal sealed class Resolver
             ? new[] { "flashbrowse.exe", "flashbrowse.bat", "flashbrowse" }
             : new[] { "flashbrowse" };
         bool sawShim = false;
-        string? path = Environment["PATH"];
-        foreach (string raw in (path ?? string.Empty).Split(Path.PathSeparator))
+        foreach (string directory in DirectoriesOnPath())
         {
-            if (raw.Length == 0)
-            {
-                continue;
-            }
-            string directory = Path.IsPathRooted(raw) ? raw : Path.Combine(WorkDirectory(), raw);
             foreach (string name in names)
             {
                 string candidate = Path.Combine(directory, name);

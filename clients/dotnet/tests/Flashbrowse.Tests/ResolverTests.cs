@@ -246,17 +246,39 @@ public sealed class ResolverTests
         Assert.That(await client.EnsureBinaryAsync(), Does.EndWith("flashbrowse"));
     }
 
-    /// <summary>A configured path without a directory is passed through as typed.</summary>
+    /// <summary>A configured path without a directory is resolved on the client's own PATH.</summary>
     [Test]
-    public async Task ABareConfiguredNameIsPassedThrough()
+    public async Task ABareConfiguredNameIsResolvedOnTheClientsPath()
     {
+        string directory = Support.NewDirectory();
+        string installed = Support.InstallFake(directory, "flashbrowse");
+        Dictionary<string, string> environment = Support.IsolatedEnvironment();
+        environment["PATH"] = directory;
         FlashbrowseClient client = new(new FlashbrowseOptions
         {
             BinaryPath = "flashbrowse",
-            Environment = Support.IsolatedEnvironment(),
+            Environment = environment,
         });
 
-        Assert.That(await client.ResolveBinaryAsync(), Is.EqualTo("flashbrowse"));
+        Assert.That(await client.ResolveBinaryAsync(), Is.EqualTo(Path.GetFullPath(installed)));
+    }
+
+    /// <summary>A bare configured name off the client's PATH is refused, naming it.</summary>
+    [Test]
+    public void ABareConfiguredNameOffTheClientsPathIsRefused()
+    {
+        Dictionary<string, string> environment = Support.IsolatedEnvironment();
+        environment["PATH"] = Support.NewDirectory();
+        FlashbrowseClient client = new(new FlashbrowseOptions
+        {
+            BinaryPath = "flashbrowse",
+            Environment = environment,
+        });
+
+        BinaryNotFoundException error = Assert.ThrowsAsync<BinaryNotFoundException>(
+            async () => await client.ResolveBinaryAsync())!;
+
+        Assert.That(error.BinaryPath, Is.EqualTo("flashbrowse"));
     }
 
     /// <summary>A relative configured path is resolved against the working directory.</summary>
