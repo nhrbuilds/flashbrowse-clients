@@ -1,0 +1,16 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!--
+    The READMEs' C# samples, as compiled code. This project builds with the
+    solution, so a sample that does not compile fails the build instead of
+    reaching a package page; tests/Flashbrowse.Tests/DocumentedSampleTests.cs
+    fails when a README block and a method here drift apart.
+  -->
+  <PropertyGroup>
+    <TargetFramework>net8.0</TargetFramework>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="../../src/Flashbrowse/Flashbrowse.csproj" />
+  </ItemGroup>
+</Project>

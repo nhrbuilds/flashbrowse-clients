@@ -73,7 +73,7 @@ dotnet tool install -g Flashbrowse.Tool
 ```csharp
 using Flashbrowse;
 
-using FlashbrowseClient client = new();
+FlashbrowseClient client = new();
 Console.WriteLine(await client.OpenAsync("example.com"));
 ```
 

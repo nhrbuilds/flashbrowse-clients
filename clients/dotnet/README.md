@@ -10,7 +10,7 @@ It pins native **v1.13.0** and targets **net8.0**.
 ```csharp
 using Flashbrowse;
 
-using FlashbrowseClient client = new();
+FlashbrowseClient client = new();
 string tree = await client.OpenAsync("example.com");
 Console.WriteLine(tree);
 
@@ -51,7 +51,8 @@ type cannot carry that for strings, where `null` already means unset, so every
 optional field is an `Option<T>`:
 
 ```csharp
-new OpenOptions
+string? maybeNull = null;
+OpenOptions options = new()
 {
     Section = "intro",          // --section intro
     Out = "",                   // --out=          (a value that would read as nothing)
@@ -59,7 +60,7 @@ new OpenOptions
     Target = default,           // nothing at all
     Page = 40,                  // --page 40, the cursor a paged report returned
     SessionId = maybeNull,      // unset when null, set when not
-}
+};
 ```
 
 `Option<T>` is a small readonly struct with `HasValue`, `Value`, `TryGet`,
@@ -130,11 +131,15 @@ pass through untouched.
 ## Sessions
 
 `open` with a session id keeps a browser and its tab alive, so an id the CLI
-accepts (`[A-Za-z0-9_-]{1,64}`) is managed here too: the record at
-`<cache>/flashbrowse/sessions/<id>.json` is re-read, a live one refuses a second
-open, a lock left by a dead process is stolen, and a lock this client holds is
-restamped so a slow open is never stolen from it. `close` first closes the tab an
-attached session points at, then asks the CLI to remove the record.
+accepts (`[A-Za-z0-9_-]{1,64}`) is managed here too: the record the CLI writes,
+`<local app data>/flashbrowse/sessions/<id>.json` (`$XDG_CACHE_HOME` or
+`~/.cache` on Linux and macOS, `%LOCALAPPDATA%` on Windows), is re-read, a live
+one refuses a second open, a lock left by a dead process is stolen, and a lock
+this client holds is restamped so a slow open is never stolen from it. `close`
+first closes the tab an attached session points at, then asks the CLI to remove
+the record. `CacheDirectory` moves the managed binary, not these records: the
+CLI decides where they live, and `FlashbrowseOptions.Environment` is how a test
+moves them.
 
 ## MCP
 
@@ -157,7 +162,7 @@ additionally bounded by `McpClientOptions.RequestTimeout`.
 | `FlashbrowseClient` | The client. `OpenAsync`, `ActAsync`, `DumpAsync`, `BenchAsync`, `SetupAsync`, `DoctorAsync`, `StatsAsync`, `UpdateAsync`, `CloseAsync`, and the `RunAsync`, `Spawn`, `SpawnAsync`, `StartMcp`, `StartMcpAsync`, and `StartMcpClientAsync` methods that reach the rest of the CLI. |
 | `FlashbrowseClient.Options`, `FlashbrowseClient.Pin` | The configuration it was built with, and the pinned release it drives. |
 | `FlashbrowseClient.ResolveBinaryAsync`, `EnsureBinaryAsync` | What would run, and installing the pin now. |
-| `FlashbrowseOptions` | The global flags plus `BinaryPath`, `CacheDirectory`, `DownloadBaseUrl`, `WorkingDirectory`, `Environment`, and a `CancellationToken` policy for every command. |
+| `FlashbrowseOptions` | The global flags plus `BinaryPath`, `CacheDirectory`, `DownloadBaseUrl`, `DownloadTimeout`, `WorkingDirectory`, `Environment`, and `Pin`. |
 | `RunOptions`, `SpawnOptions` | Per-call process settings, including the timeout, the output limit, and whether a spawn inherits this process's streams. |
 | `OpenOptions`, `ActOptions`, `DumpOptions`, `BenchOptions`, `OutlineOptions`, `TreeOptions`, `SetupOptions`, `DoctorOptions`, `StatsOptions`, `UpdateOptions`, `CloseOptions`, `McpOptions` | One typed options class per command, and the tree settings they share. |
 | `Option<T>`, `Options.Set` | The value type that keeps "unset" apart from "set to the default": `HasValue`, `Value`, `TryGet`, `Option.Of`, `Option<T>.Unset`. |
@@ -196,10 +201,14 @@ point of the check.
 **`DependencyException` on the cache.** Point `CacheDirectory` or
 `FLASHBROWSE_DOTNET_CACHE` at a directory the process may write.
 
+**`OperationCanceledException` from a first call.** A `CancellationToken` that
+fires during a download, a command, or an MCP request ends that call with the
+cancellation it was given, not with a download or protocol failure.
+
 **A command has no output and no error.** `dotnet test` and a console host
 swallow nothing, but a caller that reads `RunAsync` gets standard output only.
 Pass `RunOptions.Verbose` through the client's global flags to ask the binary
-for its own logs, and read `FlashbrowseException.StandardError` for the tail of
+for its own logs, and read `FlashbrowseException.StderrTail` for the tail of
 standard error on a failure.
 
 **`McpTimeoutException` or a handshake that never completes.** `McpClientOptions`
@@ -208,10 +217,12 @@ server that refuses the pinned revision is retried once with the SDK's own
 negotiation; if that also fails, the server's own refusal is what the caller
 sees.
 
-**`LineLimitException`.** A message from the server passed
-`McpClientOptions.MaxResponseLineBytes`. Raise it deliberately, or treat the
-server as misbehaving: the limit exists so a peer cannot grow this process's
-memory without bound.
+**`LineLimitException`.** A message passed a configured cap: the server's reply
+exceeded `McpClientOptions.MaxResponseLineBytes`, or this client's own request
+exceeded `MaxLineBytes` (`IsRequest` says which). It derives from
+`McpClientException`, so one handler covers it. Raise the cap deliberately, or
+treat the peer as misbehaving: the limit exists so a peer cannot grow this
+process's memory without bound.
 
 **`update` is refused.** `UpdateAsync` without `UpdateOptions.Check` throws: the
 package owns the binary, so the package version is what moves you to a newer
@@ -220,14 +231,14 @@ native release.
 
 ## The suite
 
-494 cases, offline except for the cases marked as needing the release, in about
+511 cases, offline except for the cases marked as needing the release, in about
 fifty seconds:
 
 ```bash
-dotnet test                                                        # 483 passed, 11 skipped without a binary
-FLASHBROWSE_TEST_BINARY=/path/to/flashbrowse dotnet test           # 492 passed, 2 skipped without the download
+dotnet test                                                        # 500 passed, 11 skipped without a binary
+FLASHBROWSE_TEST_BINARY=/path/to/flashbrowse dotnet test           # 509 passed, 2 skipped without the download
 FLASHBROWSE_TEST_BINARY=/path/to/flashbrowse \
-  FLASHBROWSE_INTEGRATION_DOWNLOAD=1 dotnet test                   # 494 passed, 0 skipped
+  FLASHBROWSE_INTEGRATION_DOWNLOAD=1 dotnet test                   # 511 passed, 0 skipped
 ```
 
 Without a binary the cases that need one skip rather than fail, and
