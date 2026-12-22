@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import os
 import sys
+import time
 from pathlib import Path
 from typing import Any, Dict
 
@@ -115,3 +116,40 @@ def test_bytes_that_are_not_utf8_are_reported() -> None:
         with client as started:
             started.list_tools()
     assert "UTF-8" in str(failure.value)
+
+
+def test_an_oversized_request_is_refused_before_it_is_sent() -> None:
+    """The request cap is the caller's own error, not a request timeout.
+
+    A request past `max_line_bytes` used to be dropped by the writer task, so
+    the caller waited out `request_timeout` and the connection was dead.
+    """
+    client = raw("normal", max_line_bytes=1024, max_response_line_bytes=65536, request_timeout=30.0)
+    with client as started:
+        began = time.monotonic()
+        with pytest.raises(FlashbrowseMcpError) as failure:
+            started.call_tool("open", {"url": "https://example.com/" + "x" * 3000})
+        elapsed = time.monotonic() - began
+        assert not isinstance(failure.value, FlashbrowseMcpTimeoutError)
+        assert "1024" in str(failure.value)
+        assert elapsed < 5.0, f"the refusal took {elapsed:.1f}s"
+        # The server never saw the oversized request, so it is still healthy.
+        assert started.list_tools().tools is not None
+
+
+def test_a_notification_past_the_request_cap_is_refused_too() -> None:
+    client = raw("normal", max_line_bytes=1024, max_response_line_bytes=65536, request_timeout=30.0)
+    with client as started:
+        with pytest.raises(FlashbrowseMcpError) as failure:
+            started.notify("notifications/message", {"level": "info", "data": "x" * 3000})
+        assert "1024" in str(failure.value)
+        assert started.list_tools().tools is not None
+
+
+def test_the_response_cap_is_the_one_the_server_is_held_to() -> None:
+    """A response cap above the request cap must not be enforced at the request cap."""
+    client = raw("long-line", max_line_bytes=1024, max_response_line_bytes=8192)
+    with pytest.raises(FlashbrowseMcpError) as failure:
+        with client as started:
+            started.list_tools()
+    assert "8192" in str(failure.value), str(failure.value)

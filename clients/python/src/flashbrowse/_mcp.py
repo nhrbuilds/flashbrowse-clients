@@ -69,8 +69,58 @@ def _parse_message(line: str) -> Any:
     return TypeAdapter(types.JSONRPCMessage).validate_json(line)
 
 
+def _too_long(side: str, limit: int) -> str:
+    return f"MCP {side} message exceeds the {limit} byte line limit."
+
+
+def _encoded(session_message: Any) -> bytes:
+    """One framed outbound line, exactly as it goes on the wire."""
+    payload: str = session_message.message.model_dump_json(by_alias=True, exclude_unset=True)
+    return (payload + "\n").encode("utf-8")
+
+
+class BoundedWriteStream:
+    """A write stream that refuses an oversized request in the caller's own stack.
+
+    The SDK writes every request through the stream this client hands it, so a
+    message past the cap raises here, in the call that built it, rather than
+    being dropped by the reader task: a dropped write leaves the caller waiting
+    for a response that was never asked for, which is reported as a request
+    timeout on a healthy server.
+    """
+
+    def __init__(self, stream: Any, limit: int, stderr: Any) -> None:
+        self._stream = stream
+        self.limit = limit
+        self._stderr = stderr
+
+    def __getattr__(self, name: str) -> Any:
+        return getattr(self._stream, name)
+
+    async def __aenter__(self) -> "BoundedWriteStream":
+        await self._stream.__aenter__()
+        return self
+
+    async def __aexit__(self, *exc: Any) -> Any:
+        result: Any = await self._stream.__aexit__(*exc)
+        return result
+
+    async def send(self, session_message: Any) -> None:
+        size = len(_encoded(session_message))
+        if size > self.limit:
+            raise FlashbrowseMcpError(
+                f"MCP request message of {size} bytes exceeds the {self.limit} byte line limit.",
+                stderr=self._stderr(),
+            )
+        await self._stream.send(session_message)
+
+
 class StdioTransport:
-    """Spawns one MCP server and frames its JSON-RPC over stdin/stdout."""
+    """Spawns one MCP server and frames its JSON-RPC over stdin/stdout.
+
+    `max_response_line_bytes` bounds what the server may send; the request side
+    is bounded by `BoundedWriteStream`, which runs in the caller's task.
+    """
 
     def __init__(
         self,
@@ -79,14 +129,14 @@ class StdioTransport:
         *,
         env: Optional[Mapping[str, str]] = None,
         cwd: Optional[str] = None,
-        max_line_bytes: int = 1024 * 1024,
+        max_response_line_bytes: int = 64 * 1024 * 1024,
         shutdown_timeout: float = 5.0,
     ) -> None:
         self.command = command
         self.args = list(args)
         self.env = dict(env) if env is not None else None
         self.cwd = cwd
-        self.max_line_bytes = max_line_bytes
+        self.max_response_line_bytes = max_response_line_bytes
         self.shutdown_timeout = shutdown_timeout
         self.error: Optional[FlashbrowseMcpError] = None
         self._stderr_chunks: List[str] = []
@@ -149,10 +199,8 @@ class StdioTransport:
                 while True:
                     newline = pending.find(b"\n")
                     if newline < 0:
-                        if len(pending) > self.max_line_bytes:
-                            await sink.send(
-                                self._fail(f"MCP server message exceeds the {self.max_line_bytes} byte line limit.")
-                            )
+                        if len(pending) > self.max_response_line_bytes:
+                            await sink.send(self._fail(_too_long("server", self.max_response_line_bytes)))
                             return
                         break
                     raw = bytes(pending[:newline])
@@ -162,10 +210,8 @@ class StdioTransport:
                     if not raw:
                         await sink.send(self._fail("MCP server emitted an empty protocol line."))
                         return
-                    if len(raw) > self.max_line_bytes:
-                        await sink.send(
-                            self._fail(f"MCP server message exceeds the {self.max_line_bytes} byte line limit.")
-                        )
+                    if len(raw) > self.max_response_line_bytes:
+                        await sink.send(self._fail(_too_long("server", self.max_response_line_bytes)))
                         return
                     try:
                         text = raw.decode("utf-8", "strict")
@@ -194,15 +240,12 @@ class StdioTransport:
                 await sink.send(self._fail("MCP server ended stdout with an incomplete protocol line."))
 
     async def _write_stdin(self, process: Any, source: Any, done: Any) -> None:
+        # `BoundedWriteStream` has already refused anything past the request
+        # cap, in the call that built it, so this only frames and forwards.
         try:
             async with source:
                 async for session_message in source:
-                    payload = session_message.message.model_dump_json(by_alias=True, exclude_unset=True)
-                    encoded = (payload + "\n").encode("utf-8")
-                    if len(encoded) > self.max_line_bytes:
-                        self._fail(f"MCP message exceeds the {self.max_line_bytes} byte line limit.")
-                        return
-                    await process.stdin.send(encoded)
+                    await process.stdin.send(_encoded(session_message))
         except (anyio.ClosedResourceError, anyio.BrokenResourceError, OSError):
             pass
         finally:
@@ -297,7 +340,7 @@ class MCPClient:
             args,
             env=env,
             cwd=cwd,
-            max_line_bytes=self.options.max_response_line_bytes,
+            max_response_line_bytes=self.options.max_response_line_bytes,
             shutdown_timeout=self.options.shutdown_timeout,
         )
         self._session: Optional[Any] = None
@@ -324,12 +367,13 @@ class MCPClient:
         await stack.__aenter__()
         try:
             read_stream, write_stream = await stack.enter_async_context(self._transport.open())
+            capped = BoundedWriteStream(write_stream, self.options.max_line_bytes, lambda: self._transport.stderr_tail)
             # Per-request timeouts are enforced by `_call` below, which reports
             # them as this package's own timeout error; the session's own
             # timeout would arrive as a second, differently shaped failure.
             session = ClientSession(
                 read_stream,
-                write_stream,
+                capped,
                 read_timeout_seconds=None,
                 client_info=types.Implementation(
                     name=self.options.client_name,
@@ -342,7 +386,7 @@ class MCPClient:
             raise
         self._stack = stack
         self._session = session
-        self._write_stream = write_stream
+        self._write_stream = capped
 
     @property
     def session(self) -> Any:
@@ -542,4 +586,11 @@ def validate_client_options(options: McpClientOptions) -> None:
         raise ValueError("max_response_line_bytes must not be smaller than max_line_bytes.")
 
 
-__all__ = ["MCPClient", "StdioTransport", "McpClientOptions", "FrameError", "require_mcp"]
+__all__ = [
+    "MCPClient",
+    "StdioTransport",
+    "BoundedWriteStream",
+    "McpClientOptions",
+    "FrameError",
+    "require_mcp",
+]
