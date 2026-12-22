@@ -521,6 +521,28 @@ def test_c26_close_removes_the_record_and_closes_an_attached_tab(
         thread.join(timeout=5)
 
 
+def test_a_held_lock_on_close_does_not_wedge_the_id(
+    tmp_path: Path, isolated_env: Dict[str, str], recorder: Path
+) -> None:
+    """A refused close must leave the id usable, not `opening` forever."""
+    script = write_script(tmp_path / "bin")
+    client = fake_client(script, dict(isolated_env, FAKE_RECORD=str(recorder), FAKE_DELETE_SESSION="1"))
+    session_path = _session.persistent_session_path("demo", isolated_env)
+    assert session_path is not None
+    Path(session_path).parent.mkdir(parents=True, exist_ok=True)
+    holder = _session.acquire_session_lock(session_path)
+    try:
+        with pytest.raises(FlashbrowseSessionError):
+            client.close(CloseOptions(session_id="demo"))
+        assert _session.reservation(session_path) is None
+        assert not records(recorder)
+    finally:
+        holder.release()
+    client.close(CloseOptions(session_id="demo"))
+    assert last_argv(recorder) == ["close", "--session-id", "demo"]
+    assert _session.reservation(session_path) is None
+
+
 def test_c27_records_live_where_the_cli_puts_them(isolated_env: Dict[str, str]) -> None:
     path = _session.persistent_session_path("demo", isolated_env)
     assert path == str((Path(isolated_env["XDG_CACHE_HOME"]) / "flashbrowse" / "sessions" / "demo.json").resolve())

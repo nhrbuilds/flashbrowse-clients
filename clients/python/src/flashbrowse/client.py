@@ -80,8 +80,7 @@ class Flashbrowse:
         """Open a URL and return the rendered accessibility tree."""
         settings = options or OpenOptions()
         env = environment(self.options.env, settings.env)
-        cwd = settings.cwd or self.options.cwd
-        session_path = _session.persistent_session_path(settings.session_id, env, cwd) if settings.session_id else None
+        session_path = _session.persistent_session_path(settings.session_id, env) if settings.session_id else None
         existing = _session.reservation(session_path) if session_path else None
         if session_path is not None:
             if existing == "opening":
@@ -260,16 +259,25 @@ class Flashbrowse:
         if not settings.session_id:
             raise ValueError("close requires a session_id.")
         env = environment(self.options.env, settings.env)
-        cwd = settings.cwd or self.options.cwd
-        session_path = _session.persistent_session_path(settings.session_id, env, cwd)
+        session_path = _session.persistent_session_path(settings.session_id, env)
         args = command_args("close", (("--session-id", settings.session_id),))
         if session_path is None:
             return self._run(args, settings)
 
-        if _session.reservation(session_path) == "opening":
+        previous = _session.reservation(session_path)
+        if previous == "opening":
             raise FlashbrowseSessionError(f"Session '{settings.session_id}' is opening or closing in this process.")
         _session.reserve(session_path, "opening")
-        lock = _session.acquire_session_lock(session_path)
+        try:
+            lock = _session.acquire_session_lock(session_path)
+        except BaseException:
+            # A lock another process holds is a refusal, not a wedge: put the
+            # reservation back exactly as it was before this call claimed it.
+            if previous is None:
+                _session.release_reservation(session_path)
+            else:
+                _session.reserve(session_path, previous)
+            raise
         target_failure: Optional[FlashbrowseSessionError] = None
         try:
             try:
