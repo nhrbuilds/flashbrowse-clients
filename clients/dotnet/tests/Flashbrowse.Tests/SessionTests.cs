@@ -375,6 +375,80 @@ public sealed class SessionTests
             Is.Null);
     }
 
+    /// <summary>A record that cannot be read leaves the id usable instead of opening forever.</summary>
+    [Test]
+    public async Task AnUnreadableRecordLeavesTheIdUsable()
+    {
+        string record = Support.RecorderPath();
+        Dictionary<string, string> environment = Support.IsolatedEnvironment();
+        environment["FLASHBROWSE_FAKE_DELETE_SESSION"] = "1";
+        FlashbrowseClient client = Support.FakeClient(environment, record);
+        string path = SessionPath(environment, "broken");
+        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+        File.WriteAllText(path, "{not json");
+
+        SessionException error = Assert.ThrowsAsync<SessionException>(
+            async () => await client.OpenAsync("example.com", new OpenOptions { SessionId = "broken" }))!;
+        Assert.That(error.Message, Does.Contain("Remove it"));
+        Assert.That(Sessions.Reservation(path), Is.Null, "the failed open still holds the id");
+
+        File.Delete(path);
+        await client.CloseAsync(new CloseOptions { SessionId = "broken" });
+
+        Assert.That(Sessions.Reservation(path), Is.Null);
+        Assert.That(Support.LastArgv(record), Is.EqualTo(new[] { "close", "--session-id", "broken" }));
+    }
+
+    /// <summary>A lock another process holds leaves the id usable once the holder goes.</summary>
+    [Test]
+    public async Task AHeldLockLeavesTheIdUsable()
+    {
+        string record = Support.RecorderPath();
+        Dictionary<string, string> environment = Support.IsolatedEnvironment();
+        environment["FLASHBROWSE_FAKE_DELETE_SESSION"] = "1";
+        FlashbrowseClient client = Support.FakeClient(environment, record);
+        string path = SessionPath(environment, "busy");
+        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+        SessionLock holder = SessionLock.Acquire(path);
+        try
+        {
+            SessionException error = Assert.ThrowsAsync<SessionException>(
+                async () => await client.OpenAsync("example.com", new OpenOptions { SessionId = "busy" }))!;
+            Assert.That(error.Message, Does.Contain("another process"));
+            Assert.That(Sessions.Reservation(path), Is.Null, "the refused open still holds the id");
+        }
+        finally
+        {
+            holder.Dispose();
+        }
+
+        await client.CloseAsync(new CloseOptions { SessionId = "busy" });
+
+        Assert.That(Sessions.Reservation(path), Is.Null);
+    }
+
+    /// <summary>A close whose command fails leaves the id usable for the next attempt.</summary>
+    [Test]
+    public void AFailedCloseLeavesTheIdUsable()
+    {
+        string record = Support.RecorderPath();
+        Dictionary<string, string> environment = Support.IsolatedEnvironment();
+        FlashbrowseClient client = Support.FakeClient(environment, record, "fail");
+        string path = SessionPath(environment, "wedged");
+
+        Assert.ThrowsAsync<FlashbrowseException>(
+            async () => await client.CloseAsync(new CloseOptions { SessionId = "wedged" }));
+
+        Assert.That(Sessions.Reservation(path), Is.Null, "the failed close still holds the id");
+    }
+
+    /// <summary>The record path for an id in an isolated environment.</summary>
+    /// <param name="environment">The environment overlay.</param>
+    /// <param name="sessionId">The id.</param>
+    /// <returns>The record path.</returns>
+    private static string SessionPath(Dictionary<string, string> environment, string sessionId) =>
+        Sessions.PersistentPath(sessionId, ClientEnvironment.For(environment), HostPlatform.Current.OsName, null)!;
+
     /// <summary>A close in progress in this process refuses a second one.</summary>
     [Test]
     public void ACloseInProgressRefusesASecondOne()

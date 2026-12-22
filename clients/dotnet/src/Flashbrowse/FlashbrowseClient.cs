@@ -155,11 +155,11 @@ public sealed class FlashbrowseClient
         }
         catch (SessionException)
         {
+            // A record that cannot be read and a lock another process holds both
+            // arrive here, and both must leave the id exactly as they found it:
+            // the reservation is still "opening" until this handler restores it.
             held?.Dispose();
-            if (!string.Equals(Sessions.Reservation(path), "opening", StringComparison.Ordinal))
-            {
-                RestoreReservation(path, previous);
-            }
+            RestoreReservation(path, previous);
             throw;
         }
         try
@@ -327,7 +327,8 @@ public sealed class FlashbrowseClient
         {
             return await ExecuteAsync(arguments, options, cancellationToken).ConfigureAwait(false);
         }
-        if (string.Equals(Sessions.Reservation(path), "opening", StringComparison.Ordinal))
+        string? previous = Sessions.Reservation(path);
+        if (string.Equals(previous, "opening", StringComparison.Ordinal))
         {
             throw new SessionException($"session \"{options.SessionId}\" is opening or closing in this process");
         }
@@ -339,7 +340,7 @@ public sealed class FlashbrowseClient
         }
         catch (Exception error) when (error is SessionException)
         {
-            Sessions.Release(path);
+            RestoreReservation(path, previous);
             throw;
         }
         try
@@ -353,7 +354,18 @@ public sealed class FlashbrowseClient
             {
                 targetFailure = error;
             }
-            string output = await ExecuteAsync(arguments, options, cancellationToken).ConfigureAwait(false);
+            string output;
+            try
+            {
+                output = await ExecuteAsync(arguments, options, cancellationToken).ConfigureAwait(false);
+            }
+            catch (Exception)
+            {
+                // A close that failed leaves the session where it was, so the
+                // next close is allowed to try again.
+                RestoreReservation(path, previous);
+                throw;
+            }
             if (Sessions.RecordExists(path))
             {
                 Sessions.Reserve(path, "open");
