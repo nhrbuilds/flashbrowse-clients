@@ -184,6 +184,23 @@ internal static class Program
             case "hang":
                 Thread.Sleep(Timeout.Infinite);
                 return 0;
+            case "spawnchild":
+                // A command that leaves a descendant behind unless the whole
+                // tree is stopped, the way a browser outlives a killed CLI.
+                using (System.Diagnostics.Process child = System.Diagnostics.Process.Start(
+                    new System.Diagnostics.ProcessStartInfo("sleep")
+                    {
+                        ArgumentList = { "60" },
+                        UseShellExecute = false,
+                    })!)
+                {
+                    if (Environment.GetEnvironmentVariable("FLASHBROWSE_FAKE_CHILD_RECORD") is { Length: > 0 } childRecord)
+                    {
+                        File.WriteAllText(childRecord, child.Id.ToString(CultureInfo.InvariantCulture));
+                    }
+                    Thread.Sleep(Timeout.Infinite);
+                }
+                return 0;
             default:
                 JsonArray arguments = new(args.Select(argument => (JsonNode?)JsonValue.Create(argument)).ToArray());
                 Console.Out.Write(arguments.ToJsonString());

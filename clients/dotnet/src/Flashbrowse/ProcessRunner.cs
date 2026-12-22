@@ -127,55 +127,192 @@ internal static class ProcessSignals
     /// <summary><c>SIGKILL</c>.</summary>
     internal const int KillSignal = 9;
 
-    /// <summary>Asks a child to stop.</summary>
+    /// <summary>Asks a child, and every process under it, to stop.</summary>
     /// <param name="process">The child to stop.</param>
     internal static void Terminate(Process process)
     {
         if (OperatingSystem.IsWindows())
         {
-            try
-            {
-                process.Kill(entireProcessTree: true);
-            }
-            catch (Exception error) when (error is InvalidOperationException or System.ComponentModel.Win32Exception)
-            {
-                // Already gone, which is what the caller asked for.
-            }
+            KillTree(process);
             return;
         }
-        try
-        {
-            _ = Signal(process.Id, TerminateSignal);
-        }
-        catch (InvalidOperationException)
-        {
-            // Already gone.
-        }
+        SignalTree(process, TerminateSignal);
     }
 
-    /// <summary>Ends a child immediately.</summary>
+    /// <summary>Ends a child, and every process under it, immediately.</summary>
     /// <param name="process">The child to end.</param>
     internal static void ForceKill(Process process)
     {
         if (OperatingSystem.IsWindows())
         {
-            try
-            {
-                process.Kill(entireProcessTree: true);
-            }
-            catch (Exception error) when (error is InvalidOperationException or System.ComponentModel.Win32Exception)
-            {
-                // Already gone.
-            }
+            KillTree(process);
             return;
         }
+        SignalTree(process, KillSignal);
+    }
+
+    /// <summary>Ends a child through the runtime, descendants included.</summary>
+    /// <param name="process">The child to end.</param>
+    private static void KillTree(Process process)
+    {
         try
         {
-            _ = Signal(process.Id, KillSignal);
+            process.Kill(entireProcessTree: true);
+        }
+        catch (Exception error) when (error is InvalidOperationException or System.ComponentModel.Win32Exception)
+        {
+            // Already gone, which is what the caller asked for.
+        }
+    }
+
+    /// <summary>
+    /// Signals a child's descendants, then the child.
+    /// </summary>
+    /// <remarks>
+    /// POSIX has no <c>Kill(entireProcessTree)</c> here, and .NET's process
+    /// start cannot put the child in its own group, so the tree is walked from
+    /// the host's own process table. Without this a timed-out <c>open</c> would
+    /// leave the browser it started running.
+    /// </remarks>
+    /// <param name="process">The child.</param>
+    /// <param name="signal">The signal to send.</param>
+    private static void SignalTree(Process process, int signal)
+    {
+        int pid;
+        try
+        {
+            pid = process.Id;
         }
         catch (InvalidOperationException)
         {
-            // Already gone.
+            return;
+        }
+        foreach (int descendant in Descendants(pid))
+        {
+            _ = SignalQuietly(descendant, signal);
+        }
+        _ = SignalQuietly(pid, signal);
+    }
+
+    /// <summary>Sends a signal, ignoring a process that has already gone.</summary>
+    /// <param name="pid">The process id.</param>
+    /// <param name="signal">The signal to send.</param>
+    /// <returns>0 when the signal was delivered.</returns>
+    private static int SignalQuietly(int pid, int signal)
+    {
+        try
+        {
+            return Signal(pid, signal);
+        }
+        catch (DllNotFoundException)
+        {
+            return -1;
+        }
+        catch (EntryPointNotFoundException)
+        {
+            return -1;
+        }
+    }
+
+    /// <summary>Returns every process below one, breadth first.</summary>
+    /// <param name="pid">The process to start from.</param>
+    /// <returns>The descendants' ids.</returns>
+    private static List<int> Descendants(int pid)
+    {
+        Dictionary<int, int> parents = ParentMap();
+        List<int> found = new();
+        HashSet<int> level = new() { pid };
+        while (level.Count > 0)
+        {
+            HashSet<int> next = new();
+            foreach (KeyValuePair<int, int> entry in parents)
+            {
+                if (level.Contains(entry.Value) && entry.Key != pid && !found.Contains(entry.Key))
+                {
+                    next.Add(entry.Key);
+                }
+            }
+            found.AddRange(next);
+            level = next;
+        }
+        return found;
+    }
+
+    /// <summary>Reads every process's parent, from the host's own process table.</summary>
+    /// <returns>A map from a process id to its parent's.</returns>
+    private static Dictionary<int, int> ParentMap()
+    {
+        Dictionary<int, int> parents = new();
+        if (OperatingSystem.IsLinux())
+        {
+            foreach (string directory in Directory.EnumerateDirectories("/proc"))
+            {
+                if (!int.TryParse(Path.GetFileName(directory), out int child))
+                {
+                    continue;
+                }
+                string text;
+                try
+                {
+                    text = File.ReadAllText(Path.Combine(directory, "stat"));
+                }
+                catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+                {
+                    continue;
+                }
+                // "pid (comm) state ppid ...": comm may hold spaces, so the
+                // fields are counted from the last closing parenthesis.
+                int close = text.LastIndexOf(')');
+                if (close < 0)
+                {
+                    continue;
+                }
+                string[] fields = text[(close + 1)..].Split(' ', StringSplitOptions.RemoveEmptyEntries);
+                if (fields.Length >= 2 && int.TryParse(fields[1], out int parent))
+                {
+                    parents[child] = parent;
+                }
+            }
+            return parents;
+        }
+        foreach (string line in PsTable())
+        {
+            string[] fields = line.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+            if (fields.Length >= 2 && int.TryParse(fields[0], out int child) && int.TryParse(fields[1], out int parent))
+            {
+                parents[child] = parent;
+            }
+        }
+        return parents;
+    }
+
+    /// <summary>Reads a <c>pid ppid</c> table from <c>ps</c>, for a host without <c>/proc</c>.</summary>
+    /// <returns>The table's lines.</returns>
+    private static string[] PsTable()
+    {
+        try
+        {
+            using Process ps = new()
+            {
+                StartInfo = new ProcessStartInfo("ps")
+                {
+                    ArgumentList = { "-A", "-o", "pid=,ppid=" },
+                    RedirectStandardOutput = true,
+                    RedirectStandardError = true,
+                    UseShellExecute = false,
+                },
+            };
+            if (!ps.Start())
+            {
+                return Array.Empty<string>();
+            }
+            string output = ps.StandardOutput.ReadToEnd();
+            ps.WaitForExit(2000);
+            return output.Split('\n', StringSplitOptions.RemoveEmptyEntries);
+        }
+        catch (Exception error) when (error is System.ComponentModel.Win32Exception or InvalidOperationException)
+        {
+            return Array.Empty<string>();
         }
     }
 

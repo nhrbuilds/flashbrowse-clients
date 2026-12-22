@@ -29,6 +29,20 @@ public sealed class ToolSurfaceTests
         }
     }
 
+    /// <summary>The tool matrix enumerates cases, or says it could not.</summary>
+    /// <remarks>
+    /// Like the flag matrix, this one is generated from the spec: a checkout
+    /// without <c>spec/tool-surface.json</c> used to run zero cases and pass.
+    /// </remarks>
+    [Test]
+    public void TheToolMatrixIsNotEmpty()
+    {
+        List<JsonObject> tools = Surface().ToList();
+
+        Assert.That(tools, Is.Not.Empty, "spec/tool-surface.json gave the tool matrix no cases at all");
+        Assert.That(tools, Has.Count.EqualTo(25), "the published tool surface changed size");
+    }
+
     /// <summary>The client reports the tool exactly as the spec publishes it.</summary>
     /// <param name="name">The tool's name.</param>
     [TestCaseSource(nameof(Tools))]

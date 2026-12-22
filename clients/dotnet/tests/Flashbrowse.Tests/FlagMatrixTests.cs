@@ -26,6 +26,27 @@ public sealed class FlagMatrixTests
         }
     }
 
+    /// <summary>
+    /// The matrix has to enumerate cases, and say so loudly when it cannot.
+    /// </summary>
+    /// <remarks>
+    /// A checkout that cannot read <c>spec/cli-flags.json</c> used to produce a
+    /// green run of zero cases, so a suite run outside the repository reported
+    /// far fewer tests and nothing failed.
+    /// </remarks>
+    [Test]
+    public void TheMatrixEnumeratesEveryCommand()
+    {
+        List<string[]> pairs = FlagMatrix.EveryFlag.ToList();
+
+        Assert.That(pairs, Is.Not.Empty, "spec/cli-flags.json gave the flag matrix no cases at all");
+        Assert.That(
+            pairs.Select(pair => pair[0]).Distinct(StringComparer.Ordinal),
+            Is.EquivalentTo(FlagMatrix.CommandNames),
+            "a command lost every one of its flag cases");
+        Assert.That(pairs, Has.Count.GreaterThanOrEqualTo(194), "the flag matrix shrank below its documented cases");
+    }
+
     /// <summary>A flag the spec lists renders exactly once when its option is set, and never when it is unset.</summary>
     /// <param name="command">The command.</param>
     /// <param name="flag">The flag.</param>

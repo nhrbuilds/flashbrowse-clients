@@ -170,6 +170,31 @@ public sealed class LifecycleTests
         Assert.That(WaitingForNoFakeProcess(before), Is.True, "a timed out child outlived its client");
     }
 
+    /// <summary>A timed-out command takes the descendants it started with it.</summary>
+    [Test]
+    public void ATimedOutCommandTakesItsDescendantsWithIt()
+    {
+        if (OperatingSystem.IsWindows())
+        {
+            Assert.Ignore("Windows ends the tree through Kill(entireProcessTree)");
+            return;
+        }
+        string childRecord = Path.Combine(Support.NewDirectory(), "child.pid");
+        Dictionary<string, string> environment = Support.IsolatedEnvironment();
+        environment["FLASHBROWSE_FAKE_CHILD_RECORD"] = childRecord;
+        FlashbrowseClient client = Support.FakeClient(environment, Support.RecorderPath(), "spawnchild");
+
+        Assert.ThrowsAsync<CommandTimeoutException>(async () => await client.RunAsync(
+            new[] { "--version" },
+            new RunOptions { Timeout = TimeSpan.FromMilliseconds(500) }));
+
+        Assert.That(File.Exists(childRecord), Is.True, "the fake started no descendant");
+        int descendant = int.Parse(
+            File.ReadAllText(childRecord).Trim(),
+            System.Globalization.CultureInfo.InvariantCulture);
+        Assert.That(Support.WaitGone(descendant, TimeSpan.FromSeconds(10)), Is.True, "the descendant survived");
+    }
+
     /// <summary>Counts the fake's processes this machine is running.</summary>
     /// <returns>How many the fake owns.</returns>
     private static int FakeProcessCount() => Process
