@@ -96,6 +96,10 @@ internal static class Arguments
         {
             args.Add("--allow-file=" + (allowFile ? "true" : "false"));
         }
+        if (options.AllowLinkLocal.TryGet(out bool allowLinkLocal))
+        {
+            args.Add("--allow-link-local=" + (allowLinkLocal ? "true" : "false"));
+        }
         AddChoice(args, "--tree-format", options.TreeFormat, TreeFormats, f => f switch
         {
             TreeFormat.Text => "text",

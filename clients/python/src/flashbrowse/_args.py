@@ -66,6 +66,8 @@ def global_args(options: GlobalOptions) -> List[str]:
         args.append(f"--no-sandbox={'true' if options.no_sandbox else 'false'}")
     if options.allow_file is not None:
         args.append(f"--allow-file={'true' if options.allow_file else 'false'}")
+    if options.allow_link_local is not None:
+        args.append(f"--allow-link-local={'true' if options.allow_link_local else 'false'}")
     append_value(args, "--tree-format", require_choice("tree_format", options.tree_format, ("text", "compact")))
     if options.verbose:
         args.append("--verbose")

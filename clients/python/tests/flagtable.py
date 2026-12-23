@@ -65,6 +65,7 @@ GLOBAL_FLAGS: Dict[str, Tuple[str, Any]] = {
     "--wss-insecure": ("wss_insecure", True),
     "--no-sandbox": ("no_sandbox", True),
     "--allow-file": ("allow_file", True),
+    "--allow-link-local": ("allow_link_local", True),
     "--verbose": ("verbose", True),
     "--log-format": ("log_format", "json"),
     "--tree-format": ("tree_format", "compact"),

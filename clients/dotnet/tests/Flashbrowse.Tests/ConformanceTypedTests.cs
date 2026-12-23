@@ -47,18 +47,21 @@ public sealed class ConformanceTypedTests
         FlashbrowseOptions options = Support.FakeOptions(Support.IsolatedEnvironment(), record);
         options.NoSandbox = true;
         options.AllowFile = false;
+        options.AllowLinkLocal = false;
 
         await new FlashbrowseClient(options).RunAsync(new[] { "--version" });
 
         List<string> argv = Support.LastArgv(record);
         Assert.That(argv, Does.Contain("--no-sandbox=true"));
         Assert.That(argv, Does.Contain("--allow-file=false"));
+        Assert.That(argv, Does.Contain("--allow-link-local=false"));
 
         await Support.FakeClient(Support.IsolatedEnvironment(), record).RunAsync(new[] { "--version" });
 
         Assert.That(
             Support.LastArgv(record).Where(argument => argument.StartsWith("--no-sandbox", StringComparison.Ordinal) ||
-                                                       argument.StartsWith("--allow-file", StringComparison.Ordinal)),
+                                                       argument.StartsWith("--allow-file", StringComparison.Ordinal) ||
+                                                       argument.StartsWith("--allow-link-local", StringComparison.Ordinal)),
             Is.Empty,
             "an unset boolean was rendered");
     }

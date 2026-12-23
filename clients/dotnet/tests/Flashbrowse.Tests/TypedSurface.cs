@@ -121,6 +121,7 @@ internal static class FlagMatrix
         ["--wss-insecure"] = (s => s.Global.WssInsecure = true, string.Empty),
         ["--no-sandbox"] = (s => s.Global.NoSandbox = true, "true"),
         ["--allow-file"] = (s => s.Global.AllowFile = true, "true"),
+        ["--allow-link-local"] = (s => s.Global.AllowLinkLocal = true, "true"),
         ["--verbose"] = (s => s.Global.Verbose = true, string.Empty),
         ["--log-format"] = (s => s.Global.LogFormat = LogFormat.Json, "json"),
         ["--tree-format"] = (s => s.Global.TreeFormat = TreeFormat.Compact, "compact"),

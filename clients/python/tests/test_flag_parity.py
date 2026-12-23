@@ -56,6 +56,7 @@ def populated_global() -> GlobalOptions:
         stealth_profile="windows",
         no_sandbox=True,
         allow_file=True,
+        allow_link_local=True,
         tree_format="compact",
         verbose=True,
         log_format="json",
@@ -190,9 +191,9 @@ def test_value_flags_track_the_binary() -> None:
                 takes_value.add(flag["name"])
     assert VALUE_FLAGS <= takes_value
     # The scan only runs before the command word, so it has to know every
-    # global flag that consumes the following argument. `--no-sandbox` and
-    # `--allow-file` take an optional value that is always written joined, so
-    # they never consume the next argv entry.
+    # global flag that consumes the following argument. `--no-sandbox`,
+    # `--allow-file` and `--allow-link-local` take an optional value that is
+    # always written joined, so they never consume the next argv entry.
     global_value = {
         flag["name"] for flag in spec["global"]["flags"] if flag["value"] and not flag["optional_value"]
     }

@@ -217,6 +217,14 @@ public sealed class FlashbrowseOptions
     /// </summary>
     public Option<bool> AllowFile { get; set; }
 
+    /// <summary>
+    /// Gets or sets the link-local access setting: it renders
+    /// <c>--allow-link-local=true</c> or <c>=false</c> when set, and nothing
+    /// when it is unset. A link-local address is where a cloud instance
+    /// publishes its own credentials, so the native release keeps it shut.
+    /// </summary>
+    public Option<bool> AllowLinkLocal { get; set; }
+
     /// <summary>Gets or sets the tree rendering: text by default, or compact.</summary>
     public TreeFormat? TreeFormat { get; set; }
 

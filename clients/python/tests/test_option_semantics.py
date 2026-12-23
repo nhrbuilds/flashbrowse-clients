@@ -101,6 +101,23 @@ def test_allow_file_is_always_explicit(
     assert expected in last_argv(recorder)
 
 
+@pytest.mark.parametrize(
+    "value,expected", [(True, "--allow-link-local=true"), (False, "--allow-link-local=false")]
+)
+def test_allow_link_local_is_always_explicit(
+    case_dir: Path, isolated_env: Dict[str, str], value: bool, expected: str
+) -> None:
+    """The 1.14.0 metadata opt-in reaches the binary in the joined form."""
+    recorder = case_dir / "record-allow-link-local.jsonl"
+    recorder.write_text("", encoding="utf-8")
+    script = case_dir / "bin" / "flashbrowse"
+    client = build_client(
+        script, dict(isolated_env, FAKE_RECORD=str(recorder)), {"allow_link_local": value}
+    )
+    client.run(["--version"])
+    assert expected in last_argv(recorder)
+
+
 def test_an_unset_optional_boolean_renders_nothing(
     case_dir: Path, isolated_env: Dict[str, str]
 ) -> None:
@@ -111,6 +128,7 @@ def test_an_unset_optional_boolean_renders_nothing(
     argv = last_argv(recorder)
     assert not [argument for argument in argv if argument.startswith("--no-sandbox")]
     assert not [argument for argument in argv if argument.startswith("--allow-file")]
+    assert not [argument for argument in argv if argument.startswith("--allow-link-local")]
 
 
 def test_a_zero_min_words_reaches_the_binary(case_dir: Path, isolated_env: Dict[str, str]) -> None:

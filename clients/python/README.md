@@ -173,8 +173,16 @@ the process options `cwd`, `env`, `timeout`, and `max_output_bytes`.
 The client itself takes `FlashbrowseOptions`: the global flags (`engine`,
 `chrome_path`, `firefox_path`, `chrome_variant`, `wss_ca_file`, `wss_insecure`,
 `text_only`, `full_render`, `resource_policy`, `stealth_profile`, `no_sandbox`,
-`allow_file`, `tree_format`, `verbose`, `log_format`) plus `binary_path`, `cwd`,
-`env`, `cache_dir`, `download_base_url`, and `download_timeout`.
+`allow_file`, `allow_link_local`, `tree_format`, `verbose`, `log_format`) plus
+`binary_path`, `cwd`, `env`, `cache_dir`, `download_base_url`, and
+`download_timeout`.
+
+`allow_file` and `allow_link_local` are the native release's two opt-ins for
+what a page may reach: a `file://` URL, and a link-local or cloud metadata
+address, which is where a cloud instance publishes its own credentials. Both
+are closed by default, and setting either renders the flag joined
+(`--allow-link-local=false`), so an explicit refusal stays explicit instead of
+looking like an unset option.
 
 ## API reference
 

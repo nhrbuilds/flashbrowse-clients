@@ -70,6 +70,7 @@ class GlobalOptions:
     stealth_profile: Optional[StealthProfile] = None
     no_sandbox: Optional[bool] = None
     allow_file: Optional[bool] = None
+    allow_link_local: Optional[bool] = None
     tree_format: Optional[TreeFormat] = None
     verbose: Optional[bool] = None
     log_format: Optional[LogFormat] = None
