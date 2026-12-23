@@ -5,7 +5,7 @@ a package that finds, verifies, and if necessary installs the native executable,
 drives its CLI through typed calls, keeps persistent sessions honest, and speaks
 MCP over stdio through the official C# SDK.
 
-It pins native **v1.13.0** and targets **net8.0**.
+It pins native **v1.14.0** and targets **net8.0**.
 
 ```csharp
 using Flashbrowse;
@@ -39,7 +39,7 @@ cd clients/dotnet
 dotnet build
 dotnet test                       # the whole suite
 dotnet pack  -c Release -o nupkgs # both packages
-dotnet tool install --add-source nupkgs Flashbrowse.Tool --version 1.13.0
+dotnet tool install --add-source nupkgs Flashbrowse.Tool --version 1.14.0
 flashbrowse-dotnet --version      # prints the pinned native release's version
 ```
 
@@ -231,14 +231,14 @@ native release.
 
 ## The suite
 
-511 cases, offline except for the cases marked as needing the release, in about
+521 cases, offline except for the cases marked as needing the release, in about
 fifty seconds:
 
 ```bash
-dotnet test                                                        # 500 passed, 11 skipped without a binary
-FLASHBROWSE_TEST_BINARY=/path/to/flashbrowse dotnet test           # 509 passed, 2 skipped without the download
+dotnet test                                                        # 510 passed, 11 skipped without a binary
+FLASHBROWSE_TEST_BINARY=/path/to/flashbrowse dotnet test           # 519 passed, 2 skipped without the download
 FLASHBROWSE_TEST_BINARY=/path/to/flashbrowse \
-  FLASHBROWSE_INTEGRATION_DOWNLOAD=1 dotnet test                   # 511 passed, 0 skipped
+  FLASHBROWSE_INTEGRATION_DOWNLOAD=1 dotnet test                   # 521 passed, 0 skipped
 ```
 
 Without a binary the cases that need one skip rather than fail, and

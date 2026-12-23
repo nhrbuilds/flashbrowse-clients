@@ -5,10 +5,10 @@
     <AssemblyName>Flashbrowse</AssemblyName>
     <RootNamespace>Flashbrowse</RootNamespace>
     <PackageId>Flashbrowse</PackageId>
-    <Version>1.13.0</Version>
+    <Version>1.14.0</Version>
     <Description>Drive the flashbrowse browser controller from .NET: finds, verifies, and installs the native executable, exposes its CLI as typed calls, keeps persistent sessions, and speaks MCP over stdio.</Description>
     <PackageTags>flashbrowse;browser;browser-automation;accessibility-tree;mcp;model-context-protocol;agent;llm</PackageTags>
-    <PackageReleaseNotes>The first release. The package pins native flashbrowse v1.13.0. See https://github.com/nhrbuilds/flashbrowse-clients/blob/main/CHANGELOG.md</PackageReleaseNotes>
+    <PackageReleaseNotes>The package pins native flashbrowse v1.14.0. See https://github.com/nhrbuilds/flashbrowse-clients/blob/main/CHANGELOG.md</PackageReleaseNotes>
   </PropertyGroup>
 
   <ItemGroup>

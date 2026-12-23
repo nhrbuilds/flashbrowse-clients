@@ -6,10 +6,10 @@
     <AssemblyName>flashbrowse-dotnet</AssemblyName>
     <RootNamespace>Flashbrowse.Tool</RootNamespace>
     <PackageId>Flashbrowse.Tool</PackageId>
-    <Version>1.13.0</Version>
+    <Version>1.14.0</Version>
     <Description>The flashbrowse command as a .NET tool: it finds, verifies, and if necessary installs the native executable, then forwards every argument to it unchanged.</Description>
     <PackageTags>flashbrowse;browser;browser-automation;mcp;dotnet-tool;cli</PackageTags>
-    <PackageReleaseNotes>The first release. The tool pins native flashbrowse v1.13.0. See https://github.com/nhrbuilds/flashbrowse-clients/blob/main/CHANGELOG.md</PackageReleaseNotes>
+    <PackageReleaseNotes>The tool pins native flashbrowse v1.14.0. See https://github.com/nhrbuilds/flashbrowse-clients/blob/main/CHANGELOG.md</PackageReleaseNotes>
     <PackAsTool>true</PackAsTool>
     <ToolCommandName>flashbrowse-dotnet</ToolCommandName>
     <GenerateDocumentationFile>false</GenerateDocumentationFile>

@@ -54,7 +54,7 @@ Every typed method returns stdout exactly as the binary wrote it, without
 trimming or parsing. `run(args)` forwards any other command:
 
 ```python
-print(client.run(["--version"]))          # "flashbrowse 1.13.0\n"
+print(client.run(["--version"]))          # "flashbrowse 1.14.0\n"
 print(client.doctor(DoctorOptions(json=True)))
 ```
 
@@ -287,16 +287,16 @@ itself: `spec/cli-flags.json` (every flag and its values),
 `spec/tool-surface.json` (every MCP tool and its schema), and
 `spec/conformance.json`, the behaviour list every language client must pass.
 
-The suite is 904 cases and runs offline in about 50 seconds:
+The suite is 926 cases and runs offline in about 50 seconds:
 
 | Suite | Cases | What it holds |
 | --- | --- | --- |
-| `test_flag_matrix.py` | 486 | every flag of every command: set, unset, spaced, dash-led, empty, negative, every documented enum value, every rejected one |
+| `test_flag_matrix.py` | 506 | every flag of every command: set, unset, spaced, dash-led, empty, negative, every documented enum value, every rejected one |
 | `test_tool_surface.py` | 204 | all 25 tools: names, descriptions, schemas, required properties, argument round-trip |
 | `test_faults.py` | 54 | a binary, an archive and a server that misbehave on demand |
 | `test_conformance.py` | 43 | the 41 cases of `spec/conformance.json`, plus the completeness check |
 | `test_errors.py` | 34 | every error type, its fields, and the hierarchy |
-| `test_option_semantics.py` | 28 | unset against zero, empty and false |
+| `test_option_semantics.py` | 30 | unset against zero, empty and false |
 | `test_session_unit.py` | 17 | records, locks, liveness, attached tabs |
 | `test_framing.py` | 15 | partial lines, CRLF, blank lines, split UTF-8, unknown ids |
 | `test_lifecycle.py` | 12 | repeated cycles, double close, close mid-request, leaks |
@@ -304,8 +304,8 @@ The suite is 904 cases and runs offline in about 50 seconds:
 | `test_flag_parity.py` | 3 | the typed API covers the spec's flags |
 
 ```bash
-pytest                                                     # 902 passed, 2 skipped without a binary
-FLASHBROWSE_REQUIRE_TEST_DEPS=1 FLASHBROWSE_TEST_BINARY=/path/to/flashbrowse pytest   # 904 passed, 0 skipped
+pytest                                                     # 924 passed, 2 skipped without a binary
+FLASHBROWSE_REQUIRE_TEST_DEPS=1 FLASHBROWSE_TEST_BINARY=/path/to/flashbrowse pytest   # 926 passed, 0 skipped
 ```
 
 ## Clients for other languages
