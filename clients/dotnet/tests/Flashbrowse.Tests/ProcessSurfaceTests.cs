@@ -232,7 +232,10 @@ public sealed class ProcessSurfaceTests
 
         // The child's own exit is the evidence: a pid probe can read a reused
         // id as still running once the machine has spawned many processes.
-        Assert.That(child.WaitForExitAsync().Wait(TimeSpan.FromSeconds(10)), Is.True, "the child outlived SIGTERM");
+        Assert.That(
+            child.WaitForExitAsync().Wait(TimeSpan.FromSeconds(10)),
+            Is.True,
+            $"the child outlived SIGTERM: {Support.Describe(child.Pid)}");
     }
 
     /// <summary>Killing a child ends it immediately.</summary>
@@ -244,7 +247,10 @@ public sealed class ProcessSurfaceTests
 
         child.Kill();
 
-        Assert.That(child.WaitForExitAsync().Wait(TimeSpan.FromSeconds(10)), Is.True, "the child outlived SIGKILL");
+        Assert.That(
+            child.WaitForExitAsync().Wait(TimeSpan.FromSeconds(10)),
+            Is.True,
+            $"the child outlived SIGKILL: {Support.Describe(child.Pid)}");
     }
 
     /// <summary>An inheriting child has no pipes and reaches the same executable.</summary>

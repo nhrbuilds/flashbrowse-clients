@@ -321,6 +321,32 @@ internal static class Support
         }
     }
 
+    /// <summary>Describes a process's state, for a failure that says it outlived a signal.</summary>
+    /// <param name="pid">The process id.</param>
+    /// <returns>The fields that decide whether a signal should have ended it.</returns>
+    internal static string Describe(int pid)
+    {
+        string path = $"/proc/{pid}/status";
+        if (!File.Exists(path))
+        {
+            return $"{pid}: not in /proc";
+        }
+        try
+        {
+            IEnumerable<string> fields = File.ReadAllLines(path).Where(line =>
+                line.StartsWith("Name:", StringComparison.Ordinal) ||
+                line.StartsWith("State:", StringComparison.Ordinal) ||
+                line.StartsWith("PPid:", StringComparison.Ordinal) ||
+                line.StartsWith("SigIgn:", StringComparison.Ordinal) ||
+                line.StartsWith("SigCgt:", StringComparison.Ordinal));
+            return $"{pid}: " + string.Join(" | ", fields);
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+        {
+            return $"{pid}: unreadable ({error.Message})";
+        }
+    }
+
     /// <summary>Waits for a process to be gone.</summary>
     /// <param name="pid">The process id.</param>
     /// <param name="within">The most time to wait.</param>
