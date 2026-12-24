@@ -9,6 +9,20 @@ and the versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 The native release every client drives is recorded in `pins/native.json`, and a
 change of that pin is a client change of its own.
 
+## 1.14.1 - 2026-12-24
+
+The pin moves to native flashbrowse v1.14.1. No client surface changes: the
+CLI flags, the MCP tool surface and the 41 conformance cases are what 1.14.0
+shipped, and the regenerated spec differs from it only in the version stamp.
+
+### Changed
+
+- The pin is native v1.14.1, which fixes Firefox on Windows failing to start
+  its content processes (a drained stdout pipe in the launcher), and carries
+  the native release's own fixes to the shared fixture server, Firefox stderr
+  on a navigate timeout, the release tag gate and CI queueing. Both clients
+  now report 1.14.1 in the MCP initialize exchange.
+
 ## 1.14.0 - 2026-12-23
 
 The Python and .NET clients now drive native flashbrowse v1.14.0, and the two
@@ -134,5 +148,6 @@ The first release of all four clients, pinning native flashbrowse v1.13.0.
 - Each client reports 1.13.0 as its implementation version in the MCP
   initialize exchange. The Go client previously sent an empty version.
 
+[1.14.1]: https://github.com/nhrbuilds/flashbrowse-clients/releases/tag/v1.14.1
 [1.14.0]: https://github.com/nhrbuilds/flashbrowse-clients/releases/tag/v1.14.0
 [1.13.0]: https://github.com/nhrbuilds/flashbrowse-clients/releases/tag/v1.13.0
