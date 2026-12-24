@@ -37,8 +37,8 @@ case skips itself out. Each client's README lists what its own suite covers.
 **Both are pre-release and unpublished.** The package names are reserved but
 nothing has been pushed to PyPI or NuGet yet, so the install commands above
 start working on the first release and not before. Each client is versioned
-`1.14.0`, the same number as the native release it pins, and every package
-points at native v1.14.0.
+`1.14.1`, the same number as the native release it pins, and every package
+points at native v1.14.1.
 
 ## Install and first call
 
@@ -135,7 +135,7 @@ Every suite runs offline except the cases that need the real binary or the
 network. Those cases skip when their dependency is missing, and
 `FLASHBROWSE_REQUIRE_TEST_DEPS=1` turns the skip into a failure, which is what CI
 and every release check sets. The numbers below are what each command reports
-with the published v1.14.0 binary in `FLASHBROWSE_TEST_BINARY`.
+with the published v1.14.1 binary in `FLASHBROWSE_TEST_BINARY`.
 
 `python3 scripts/fetch_native.py` downloads the pinned release for the host,
 verifies it against the pin, and prints the path to put in that variable.

@@ -54,7 +54,7 @@ Every typed method returns stdout exactly as the binary wrote it, without
 trimming or parsing. `run(args)` forwards any other command:
 
 ```python
-print(client.run(["--version"]))          # "flashbrowse 1.14.0\n"
+print(client.run(["--version"]))          # "flashbrowse 1.14.1\n"
 print(client.doctor(DoctorOptions(json=True)))
 ```
 

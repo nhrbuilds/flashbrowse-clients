@@ -55,7 +55,7 @@ check it before running anything:
 
 ```bash
 python3 scripts/fetch_native.py            # writes .native/<version>/flashbrowse
-export FLASHBROWSE_TEST_BINARY="$PWD/.native/1.14.0/flashbrowse"
+export FLASHBROWSE_TEST_BINARY="$PWD/.native/1.14.1/flashbrowse"
 ```
 
 `scripts/fetch_native.py` reads `pins/native.json`, downloads the archive for

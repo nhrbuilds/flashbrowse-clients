@@ -78,8 +78,8 @@ binary, never edited by hand:
 
 ```bash
 python3 scripts/fetch_native.py
-FLASHBROWSE_BIN="$PWD/.native/1.14.0/flashbrowse" python3 tools/generate_spec.py
-FLASHBROWSE_BIN="$PWD/.native/1.14.0/flashbrowse" python3 tools/generate_spec.py --check
+FLASHBROWSE_BIN="$PWD/.native/1.14.1/flashbrowse" python3 tools/generate_spec.py
+FLASHBROWSE_BIN="$PWD/.native/1.14.1/flashbrowse" python3 tools/generate_spec.py --check
 ```
 
 The `--check` run fails when the committed files and the binary disagree, so a
@@ -102,10 +102,10 @@ something else.
 
 | Client | Where the version lives | Tag |
 | --- | --- | --- |
-| Python | `version` in `clients/python/pyproject.toml`, and `__version__` in `src/flashbrowse/_version.py` | `clients/python/v1.14.0` |
-| .NET | `Version` in both `.csproj` files; `Directory.Build.targets` states the assembly identity from it, and that identity is what the MCP client reports | `clients/dotnet/v1.14.0` |
-| Go | the module tag itself, at the root of `nhrbuilds/flashbrowse-go`; the version the client reports in `initialize` is `defaultClientVersion` in `options.go` | `v1.14.0` |
-| PHP | the tag, at the root of `nhrbuilds/flashbrowse-php`, plus `McpClient::DEFAULT_CLIENT_VERSION` for the version the client reports | `v1.14.0` |
+| Python | `version` in `clients/python/pyproject.toml`, and `__version__` in `src/flashbrowse/_version.py` | `clients/python/v1.14.1` |
+| .NET | `Version` in both `.csproj` files; `Directory.Build.targets` states the assembly identity from it, and that identity is what the MCP client reports | `clients/dotnet/v1.14.1` |
+| Go | the module tag itself, at the root of `nhrbuilds/flashbrowse-go`; the version the client reports in `initialize` is `defaultClientVersion` in `options.go` | `v1.14.1` |
+| PHP | the tag, at the root of `nhrbuilds/flashbrowse-php`, plus `McpClient::DEFAULT_CLIENT_VERSION` for the version the client reports | `v1.14.1` |
 
 Composer derives a package's version from its tag and `composer validate
 --strict` refuses a `version` field, so the PHP package does not carry one. The
